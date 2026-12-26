@@ -1,0 +1,278 @@
+[
+  {
+    "id": "title",
+    "path": "audio/title.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/title.wav"
+  },
+  {
+    "id": "spring",
+    "path": "audio/spring.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/spring.wav"
+  },
+  {
+    "id": "summer",
+    "path": "audio/summer.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/summer.wav"
+  },
+  {
+    "id": "autumn",
+    "path": "audio/autumn.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/autumn.wav"
+  },
+  {
+    "id": "winter",
+    "path": "audio/winter.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/winter.wav"
+  },
+  {
+    "id": "rain",
+    "path": "audio/rain.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/rain.wav"
+  },
+  {
+    "id": "fair",
+    "path": "audio/fair.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 1,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/fair.wav"
+  },
+  {
+    "id": "lantern",
+    "path": "audio/lantern.mp3",
+    "seconds": 63.4,
+    "loop": [
+      0,
+      63.4
+    ],
+    "gain": 0.55,
+    "bytes": 762093,
+    "source": "Sound 原创 originals/lantern.wav"
+  },
+  {
+    "id": "birds",
+    "path": "audio/birds.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/birds.wav"
+  },
+  {
+    "id": "cicada",
+    "path": "audio/cicada.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/cicada.wav"
+  },
+  {
+    "id": "leaves",
+    "path": "audio/leaves.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/leaves.wav"
+  },
+  {
+    "id": "snow",
+    "path": "audio/snow.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/snow.wav"
+  },
+  {
+    "id": "tiles",
+    "path": "audio/tiles.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/tiles.wav"
+  },
+  {
+    "id": "fire",
+    "path": "audio/fire.mp3",
+    "seconds": 13.4,
+    "loop": [
+      0,
+      13.4
+    ],
+    "gain": 1,
+    "bytes": 162045,
+    "source": "Sound 原创 originals/fire.wav"
+  },
+  {
+    "id": "hen",
+    "path": "audio/hen.mp3",
+    "seconds": 1.5,
+    "loop": null,
+    "gain": 1,
+    "bytes": 19053,
+    "source": "Sound 原创 originals/hen.wav"
+  },
+  {
+    "id": "sheep",
+    "path": "audio/sheep.mp3",
+    "seconds": 1.5,
+    "loop": null,
+    "gain": 1,
+    "bytes": 19053,
+    "source": "Sound 原创 originals/sheep.wav"
+  },
+  {
+    "id": "pour",
+    "path": "audio/pour.mp3",
+    "seconds": 1.5,
+    "loop": null,
+    "gain": 1,
+    "bytes": 19053,
+    "source": "Sound 原创 originals/pour.wav"
+  },
+  {
+    "id": "tap",
+    "path": "audio/tap.mp3",
+    "seconds": 0.23,
+    "loop": null,
+    "gain": 1,
+    "bytes": 3933,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "seed",
+    "path": "audio/seed.mp3",
+    "seconds": 0.38,
+    "loop": null,
+    "gain": 1,
+    "bytes": 5661,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "pick",
+    "path": "audio/pick.mp3",
+    "seconds": 0.62,
+    "loop": null,
+    "gain": 1,
+    "bytes": 8685,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "paper",
+    "path": "audio/paper.mp3",
+    "seconds": 0.62,
+    "loop": null,
+    "gain": 1,
+    "bytes": 8685,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "cow",
+    "path": "audio/cow.mp3",
+    "seconds": 1.1,
+    "loop": null,
+    "gain": 1,
+    "bytes": 14301,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "step",
+    "path": "audio/step.mp3",
+    "seconds": 0.42,
+    "loop": null,
+    "gain": 1,
+    "bytes": 6093,
+    "source": "Sound 原创 originals/effects.wav"
+  },
+  {
+    "id": "coin",
+    "path": "audio/coin.mp3",
+    "seconds": 1,
+    "loop": null,
+    "gain": 1,
+    "bytes": 13005,
+    "source": "原创提示音合成"
+  },
+  {
+    "id": "order",
+    "path": "audio/order.mp3",
+    "seconds": 1,
+    "loop": null,
+    "gain": 1,
+    "bytes": 13005,
+    "source": "原创提示音合成"
+  },
+  {
+    "id": "build",
+    "path": "audio/build.mp3",
+    "seconds": 1,
+    "loop": null,
+    "gain": 1,
+    "bytes": 13005,
+    "source": "原创提示音合成"
+  }
+]

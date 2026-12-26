@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/audio/
+docs/*
+!docs/audio.json
+.env*
+*.local
+.browsers/
+saves/
