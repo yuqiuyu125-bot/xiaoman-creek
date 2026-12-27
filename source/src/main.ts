@@ -1,3 +1,4 @@
+import { village as mountVillage } from "./village.ts";
 import { sceneMotion } from "./motion.ts";
 import { packet } from "./crops.ts";
 import "./style.css";
@@ -102,6 +103,21 @@ const row = (title: string, actions = "", sub = "") =>
   actions +
   "</div>";
 function go(name: string, i = 0) {
+  msg("");
+  if (name === "信箱" && s.d === 1 && !s.read.includes("信1")) {
+    act("read", 0, 1, "信1", () => go("信箱"));
+    return;
+  }
+  if (name === page() && name !== "确认") return;
+  if (
+    ["种子", "农货", "成品"].includes(name) &&
+    ["种子", "农货", "成品"].includes(page())
+  )
+    stack.pop();
+  if (name === "交易") {
+    draft = "0";
+    free = false;
+  }
   stack.push({ page: name, i, y: 0 });
   render();
   fx(name === "信箱" ? "paper" : "tap");
@@ -109,10 +125,12 @@ function go(name: string, i = 0) {
   if (name === "农舍" && season(s.d) === 3) fx("step", 1);
 }
 function back() {
+  if (page() === "溪边漫步") resetTrip();
   stack.pop();
   render();
 }
 function close() {
+  resetTrip();
   stack = [];
   render();
 }
@@ -129,11 +147,13 @@ function music() {
       ? 0
       : page() === "溪边长桌"
         ? 7
-        : page() === "四季小集"
+        : page() === "溪边漫步" && mode === "fight"
           ? 6
-          : weather(s.d) === "雨"
-            ? 5
-            : season(s.d) + 1;
+          : page() === "四季小集"
+            ? 6
+            : weather(s.d) === "雨"
+              ? 5
+              : season(s.d) + 1;
   loop(
     [
       "title",
@@ -176,7 +196,7 @@ async function commit(next: State, act: string, done?: () => void) {
     fault = (e as Error).message;
     retry = () => commit(next, act, done);
     busy = false;
-    go("保存异常");
+    if (page() !== "保存异常") go("保存异常");
     return;
   }
   exists = true;
@@ -208,6 +228,9 @@ async function commit(next: State, act: string, done?: () => void) {
       )?.kind || 0,
     );
   if (act === "sleep" || act === "import" || act === "new") {
+    resetTrip();
+    px = 28;
+    py = 79;
     stack = [];
     zone = 0;
     seed = season(s.d) * 4;
@@ -225,6 +248,15 @@ async function commit(next: State, act: string, done?: () => void) {
   render();
   if (["pick", "basket"].includes(act) && !s.slow)
     document.querySelector("nav button:nth-child(4)")?.classList.add("bounce");
+  if (
+    act === "creek" ||
+    act === "chat" ||
+    page() === "溪边长桌" ||
+    act === "read"
+  ) {
+    msg("");
+    return;
+  }
   msg(
     act === "sleep"
       ? date(s.d) +
@@ -244,7 +276,10 @@ async function commit(next: State, act: string, done?: () => void) {
 }
 function act(a: string, i = 0, n = 1, x = "", done?: () => void) {
   try {
-    return commit(applyAction(s, a, i, n, x), a, done);
+    const next = applyAction(s, a, i, n, x);
+    if (JSON.stringify(next) === JSON.stringify(s))
+      return msg(a === "basket" ? "暂无可收" : "暂无变化");
+    return commit(next, a, done);
   } catch (e) {
     msg((e as Error).message);
   }
@@ -305,18 +340,116 @@ function task() {
     () => {
       if (target === "浇水") {
         tool = target;
-        render();
+        close();
       } else go(target);
     },
     "task",
   );
 }
+let classic = new URLSearchParams(location.search).has("classic"),
+  stopVillage = () => {};
+function toggleView() {
+  classic = !classic;
+  close();
+}
+function home() {
+  const hot = (label: string, fn: () => unknown, ic: string) =>
+    b(icon(ic) + label, fn);
+  return (
+    '<main class="village"><div class="vista"><canvas id="valley" width="470" height="835" aria-label="点石板路行走，点屋门、石桥或码头前往互动"></canvas>' +
+    Array.from({ length: 6 }, (_, i) => {
+      const k = zone * 6 + i,
+        p = s.plots[k];
+      return b(
+        "",
+        () => plot(k),
+        "soil",
+        'data-plot="' +
+          k +
+          '" aria-label="田 ' +
+          (k + 1) +
+          " " +
+          (p
+            ? names[p.id] + (ready(p) ? " 可收" : p.wet ? " 湿" : " 待浇")
+            : "播种") +
+          '" style="left:' +
+          (1.5 + (i % 3) * 18.35) +
+          "%;top:" +
+          (65.4 + Math.floor(i / 3) * 6.95) +
+          '%"',
+      );
+    }).join("") +
+    '</div><div class="skybar">' +
+    hot(date(s.d), () => go("日历"), weather(s.d)) +
+    hot(String(s.gold), () => go("账本"), "金") +
+    b(icon("设置"), () => go("设置"), "", 'aria-label="设置"') +
+    '</div><div class="vlinks">' +
+    hot("村务", () => go("村务"), "农场") +
+    hot("溪边", () => go("溪边漫步"), "提篮") +
+    (s.plots.length > 6
+      ? b(zone + 1 + "区 ↻", () => {
+          zone = (zone + 1) % (s.plots.length / 6);
+          render();
+        })
+      : "") +
+    '</div><div class="quick">' +
+    b(
+      icon("播种") + "种袋",
+      () => {
+        tool = "播种";
+        go("种袋");
+      },
+      tool === "播种" ? "selected" : "",
+    ) +
+    b(
+      icon("浇水") + "浇水",
+      () => {
+        tool = "浇水";
+        render();
+        msg("点作物浇水");
+      },
+      tool === "浇水" ? "selected" : "",
+    ) +
+    hot("收本区", () => act("basket", zone), "采收") +
+    hot("集市", () => go("集市"), "集市") +
+    hot("背包", () => go("背包"), "背包") +
+    hot("收工", () => go("收工"), "收工") +
+    "</div></main>"
+  );
+}
+function villagePanel() {
+  return (
+    task() +
+    '<div class="tripgrid">' +
+    [
+      "农舍",
+      "订单",
+      "圈舍",
+      "信箱",
+      "修复册",
+      "村民",
+      "加工坊",
+      "溪边漫步",
+      "营造",
+      "相册",
+    ]
+      .map((t) => link(t))
+      .join("") +
+    (s.plots.length > 6 ? b("浇本区", () => act("irrigate", zone)) : "") +
+    b("经典农场", toggleView) +
+    "</div><small>点路行走，点农舍、猫、桥、村民或码头自动走近。点田块直接操作。金点可收，白点待浇，蓝点已湿。键盘可用方向键。</small>"
+  );
+}
 function farm() {
+  if (!classic) return home();
   const d = s.d,
     area = (title: string, x: number, y: number, target = title) =>
       b(
         "<span>" + title + "</span>",
-        () => go(target),
+        () =>
+          target === "信箱" && s.d === 1 && !s.read.includes("信1")
+            ? act("read", 0, 1, "信1", () => go(target))
+            : go(target),
         "",
         'style="left:' + x + "%;top:" + y + '%"',
       );
@@ -344,6 +477,7 @@ function farm() {
       s.fixed[0] ? "桥头小摊" : "修复册",
     ) +
     area(s.jobs.length ? "加工坊" : "坊 180", 86, 66, "加工坊") +
+    area("溪边", 69, 86, "溪边漫步") +
     area(gift.cat, 16, 77, "猫") +
     '</div><div class="bar">' +
     (s.plots.length === 6
@@ -441,7 +575,7 @@ function render() {
   let html = started
     ? farm()
     : '<div class="start">' +
-      canvas() +
+      '<div class="cover"></div>' +
       "<h1>" +
       gift.title +
       '</h1><h3>溪水长流 · 四季有信</h3><div class="intro">' +
@@ -457,7 +591,11 @@ function render() {
         : gift.letter) +
       "</div>" +
       (fault
-        ? "<p>" + esc(fault) + "</p>" + b("恢复备份", recovery)
+        ? "<p>" +
+          esc(fault) +
+          "</p>" +
+          b("恢复备份", recovery) +
+          b("重新打开", () => location.reload())
         : ["有声进入", "静音进入"]
             .map((t, i) =>
               b(
@@ -501,12 +639,24 @@ function render() {
           : "") +
       "</section></div>";
   }
+  stopVillage();
   sceneMotion();
   root.innerHTML = html;
   const main = document.querySelector("main");
+  if (top) {
+    for (const el of Array.from(root.children))
+      if (!el.matches(".shade")) (el as HTMLElement).inert = true;
+    const dialog = root.querySelector<HTMLElement>(".sheet")!;
+    dialog.setAttribute("aria-modal", "true");
+    dialog.querySelector("button")?.focus({ preventScroll: true });
+  }
   if (main) main.scrollTop = y;
   if (top) document.querySelector(".body")!.scrollTop = top.y;
   document.querySelectorAll<HTMLCanvasElement>("canvas").forEach((c) => {
+    if (c.id === "valley") {
+      stopVillage = mountVillage(c, s, zone, !!top, (id) => go(id));
+      return;
+    }
     if (c.dataset.packet !== undefined)
       return packet(c, Number(c.dataset.packet));
     const v = Number(c.dataset.v ?? -1),
@@ -525,6 +675,8 @@ function render() {
     );
     if (paint) sceneMotion(c, paint, s.slow || !!top);
   });
+  if (page() === "溪边漫步") wire();
+  if (page() === "交易") quote();
   music();
 }
 let hold = 0,
@@ -542,9 +694,123 @@ root.onpointerup = root.onpointercancel = () => clearTimeout(hold);
 root.onclick = (e) => {
   if (busy || suppress) return;
   const a = (e.target as Element).closest<HTMLElement>("button");
-  if (a) callbacks[Number(a.dataset.id)]?.();
+  if (a && a.dataset.id !== undefined) callbacks[Number(a.dataset.id)]?.();
 };
 
+let draft = "0",
+  free = false,
+  quote = () => {};
+document.addEventListener("keydown", (e) => {
+  if (page() && !busy && e.key === "Escape") back();
+});
+function trade(i: number) {
+  const buy = i >= 27,
+    price1 = price[i],
+    stock = s.bag[i],
+    keep = buy ? 0 : reserve(s, i);
+  const limit = () =>
+    Math.min(
+      1e8,
+      buy
+        ? Math.min(1e9 - stock, Math.floor(s.gold / price1))
+        : Math.min(
+            Math.floor((1e9 - s.gold) / price1),
+            Math.max(0, stock - (free ? 0 : keep)),
+          ),
+    );
+  const amount = () => (/^\d+$/.test(draft) ? Number(draft) : NaN);
+  function change(n: number) {
+    draft = String(Math.min(limit(), Math.max(0, n)));
+    ($("amount") as HTMLInputElement).value = draft;
+    quote();
+  }
+  quote = () => {
+    const n = amount(),
+      max = limit(),
+      ok = n > 0 && n <= max;
+    $("bounds").textContent =
+      "最多 " +
+      max +
+      " 份 · " +
+      (buy ? "余额 " + s.gold + " 金" : "持有 " + stock + " · 预留 " + keep);
+    $("notice").textContent = !max
+      ? buy
+        ? "余额或容量不足"
+        : "暂无可售，检查库存与预留"
+      : n === max
+        ? "已达" +
+          (buy
+            ? "购买上限 · 余额限制"
+            : "可售上限 · " +
+              (!free && keep ? "已留 " + keep + " 份" : "库存限制"))
+        : n > max
+          ? "超过上限，请点最大"
+          : !Number.isInteger(n)
+            ? "请输入整数"
+            : "点加量键可连续累加";
+    $("quote").textContent = ok
+      ? (buy ? "支出 " : "收入 ") +
+        price1 * n +
+        " 金 · 余 " +
+        (s.gold + (buy ? -1 : 1) * price1 * n) +
+        " 金 · 库存 " +
+        (stock + (buy ? 1 : -1) * n)
+      : "请选择数量";
+    ($("deal") as HTMLButtonElement).disabled = !ok;
+    document
+      .querySelectorAll<HTMLButtonElement>(".increments button")
+      .forEach((x) => (x.disabled = !max));
+  };
+  return (
+    "<h3>" +
+    names[i] +
+    " · 每份 " +
+    price1 +
+    " 金</h3>" +
+    (buy
+      ? "已有 " +
+        stock +
+        " 份 · " +
+        (i === 43
+          ? "喂养"
+          : days(i - 27) + " 天成熟 · 收成 " + price[i - 27] + " 金")
+      : "") +
+    '<p id="bounds"></p><div class="increments">' +
+    [5, 10, 50]
+      .map((k) => b("+" + k, () => change((amount() || 0) + k)))
+      .join("") +
+    b("最大", () => change(limit())) +
+    '</div><div class="counter">' +
+    b("−", () => change((amount() || 0) - 1)) +
+    '<input aria-label="数量" inputmode="numeric" maxlength="10" id="amount" value="' +
+    esc(draft) +
+    '">' +
+    b("+", () => change((amount() || 0) + 1)) +
+    b("清零", () => change(0)) +
+    "</div>" +
+    (keep
+      ? b(free ? "恢复预留" : "动用预留", () => {
+          free = !free;
+          change(amount() || 0);
+          render();
+        })
+      : "") +
+    '<div role="status" id="notice"></div><p id="quote"></p>' +
+    b(
+      buy ? "买入" : "出售",
+      () => {
+        const n = amount();
+        if (!(n > 0 && n <= limit())) return;
+        const run = () => act(buy ? "buy" : "sell", i, n, "", back);
+        if (stock - n < keep && !buy)
+          ask("预留将缺 " + (keep - stock + n) + " 份，仍出售？", run);
+        else run();
+      },
+      "full ok",
+      'id="deal"',
+    )
+  );
+}
 let backups: { name: string; raw: any }[] = [];
 async function recovery() {
   try {
@@ -558,7 +824,7 @@ async function recovery() {
     ].filter((x) => x.raw);
     go("恢复备份");
   } catch {
-    msg("读取失败");
+    msg("存储不可用，请在普通浏览器窗口重试");
   }
 }
 function preview(raw: any) {
@@ -590,6 +856,8 @@ function panel(p: string, i: number): string {
     '<div class="tabs">' + a.map((x) => link(x)).join("") + "</div>";
   const item = (k: number) => link("物品", k, names[k] + " ×" + bag[k]);
   switch (p) {
+    case "溪边漫步":
+      return shore();
     case "新农场":
       return (
         "<p>第一次来？在这儿安个家吧。</p>" +
@@ -788,54 +1056,8 @@ function panel(p: string, i: number): string {
           )
           .join("")
       );
-    case "交易": {
-      const buy = i >= 27,
-        max = buy ? Math.floor(gold / price[i]) : bag[i],
-        keep = buy ? 0 : reserve(s, i),
-        num = () => Number(($("amount") as HTMLInputElement).value);
-      const quote = (n: number) =>
-        "成交后 " + money(gold + price[i] * n * (buy ? -1 : 1));
-      return (
-        "<h3>" +
-        names[i] +
-        " · 单价 " +
-        price[i] +
-        "</h3>" +
-        (buy
-          ? "<p>背包 " +
-            bag[i] +
-            " 份 · " +
-            (i === 43
-              ? "每日喂养"
-              : days(i - 27) + " 天成熟 · 收成卖 " + money(price[i - 27])) +
-            "</p>"
-          : "") +
-        "<p>最多 " +
-        max +
-        " 份，预留 " +
-        keep +
-        ' 份</p><input id="amount" type="number" min="1" inputmode="numeric" value="1"> ' +
-        b("最大", () => {
-          let a = $("amount") as HTMLInputElement;
-          a.value = String(Math.max(0, max - keep));
-          a.dispatchEvent(new Event("input", { bubbles: true }));
-        }) +
-        '<p id="quote">' +
-        quote(1) +
-        "</p>" +
-        b(
-          buy ? "买入" : "出售",
-          () => {
-            const n = num(),
-              deal = () => act(buy ? "buy" : "sell", i, n, "", back);
-            if (keep && max - n < keep)
-              ask("将动用预留材料。" + quote(n), deal);
-            else deal();
-          },
-          "full ok",
-        )
-      );
-    }
+    case "交易":
+      return trade(i);
     case "背包":
     case "种子":
     case "农货":
@@ -855,7 +1077,14 @@ function panel(p: string, i: number): string {
       return (
         tabs(["种子", "农货", "成品", "纪念册"]) +
         (ids
-          .map((k) => row(item(k), link("交易", k, k >= 27 ? "买入" : "出售")))
+          .map((k) =>
+            row(
+              item(k),
+              k >= 27 && k < 43 && !crops.includes(k - 27)
+                ? "过季留种"
+                : link("交易", k, k >= 27 ? "买入" : "出售"),
+            ),
+          )
           .join("") || "这里还空着。")
       );
     }
@@ -905,8 +1134,11 @@ function panel(p: string, i: number): string {
       );
     case "账本":
       return money(gold) + s.log.map((x) => row(esc(x))).join("");
+    case "村务":
+      return villagePanel();
     case "设置":
       return (
+        b(classic ? "回到村庄" : "经典农场", toggleView, "full") +
         (AudioEngine ? "" : "<p>当前浏览器不支持 Web Audio，可静音继续。</p>") +
         b(settings.mute ? "开启声音" : "总静音", () => {
           settings.mute = !settings.mute;
@@ -915,11 +1147,13 @@ function panel(p: string, i: number): string {
           render();
         }) +
         " " +
-        b("恢复声音", () => {
-          enable();
-          music();
-          fx();
-        }) +
+        (settings.mute
+          ? ""
+          : b("恢复声音", () => {
+              enable();
+              music();
+              fx();
+            })) +
         "<p>" +
         (settings.mute ? "静音" : "曲目 · " + titles[track]) +
         "</p>" +
@@ -992,10 +1226,8 @@ function panel(p: string, i: number): string {
 root.oninput = (e) => {
   const a = e.target as HTMLInputElement;
   if (a.id === "amount") {
-    let k = stack.at(-1)!.i;
-    $("quote").textContent =
-      "成交后 " +
-      money(s.gold + Number(a.value) * price[k] * (k >= 27 ? -1 : 1));
+    draft = a.value;
+    quote();
   }
   if (a.dataset.vol) {
     settings.vol[Number(a.dataset.vol)] = +a.value;
@@ -1018,7 +1250,7 @@ root.onchange = async (e) => {
 async function start() {
   if (/MicroMessenger/i.test(navigator.userAgent)) {
     root.innerHTML =
-      "<p>请在 Safari 打开</p><textarea readonly>" +
+      "<p>请在系统浏览器打开</p><textarea readonly>" +
       esc(location.href) +
       "</textarea><button>复制网址</button>";
     root.querySelector("button")!.onclick = () =>
@@ -1062,6 +1294,7 @@ function village(p: string, i: number): string {
         esc(s.farm) +
         "</h3>" +
         tabs([
+          "溪边漫步",
           "村民",
           "修复册",
           "相册",
@@ -1074,15 +1307,15 @@ function village(p: string, i: number): string {
         ])
       );
     case "猫":
-      return row(
-        gift.cat,
-        "",
-        [
-          "三日有雨，记得播种。",
-          "凉亭能换一张委托。",
-          "晒场每天有两份饲料。",
-          "暖灯可以在农舍点亮。",
-        ][q],
+      return (
+        link("溪边漫步", 0, "米糕领路 · 去溪边", "full ok") +
+        row(
+          gift.cat,
+          "",
+          s.d === 1
+            ? "明天一起去看水里的鱼。"
+            : "水花大时要松线，竹林里记得先护身。",
+        )
       );
     case "个性化":
       return (
@@ -1351,7 +1584,21 @@ function story(p: string, i: number, marks: boolean[]) {
           b(s.flags.includes("chat" + i) ? "聊过了" : "聊天", () =>
             act("chat", i),
           ) + link("送礼", i),
-          s.flags.includes("chat" + i) ? words[i][q] : "今天过得好吗？",
+          s.flags.includes("chat" + i)
+            ? [
+                words[i][q],
+                [
+                  "看那串水泡，鱼在桥洞里乘凉。",
+                  "今天的茶里添了一点桂花蜜。",
+                  "你家的米糕又跟着我送信啦。",
+                ][i],
+                [
+                  "竹林的灯又亮了。挡住撞击就能点灯。",
+                  "钓鱼累了，过来喝碗甜汤。",
+                  "给你画了一张小鱼邮票，猜猜是哪条？",
+                ][i],
+              ][(d - 1) % 3]
+            : "今天过得好吗？",
         ) +
         [5, 15, 30]
           .map((v, k) =>
@@ -1454,7 +1701,11 @@ function story(p: string, i: number, marks: boolean[]) {
         canvas() +
         '<div class="letter">' +
         esc(
-          album.find((x) => x.startsWith("长桌"))?.split(" · ")[1] || s.farm,
+          album
+            .find((x) => x.startsWith("长桌"))
+            ?.split(" · ")
+            .slice(1, -2)
+            .join(" · ") || s.farm,
         ) +
         "的灯船出发了。" +
         (friends.length
@@ -1468,4 +1719,618 @@ function story(p: string, i: number, marks: boolean[]) {
     default:
       return "";
   }
+}
+
+let mode = "walk",
+  spot = 0,
+  turn = 0,
+  hp = 5,
+  foe = 7,
+  lit = false,
+  risk = 0,
+  progress = 0,
+  held = false,
+  pattern = "",
+  info = "",
+  clock = 0,
+  manual = true,
+  px = 28,
+  py = 79,
+  paused = false;
+function resetTrip() {
+  clearTimeout(clock);
+  mode = "walk";
+  held = false;
+  paused = false;
+  info = "";
+}
+function tripTimer(ms: number, fn: () => void) {
+  if (document.hidden) {
+    pauseTrip();
+    return;
+  }
+  clearTimeout(clock);
+  clock = window.setTimeout(() => {
+    if (page() === "溪边漫步" && !paused) fn();
+  }, ms);
+}
+function pauseTrip() {
+  if (["wait", "bite", "reel"].includes(mode)) {
+    clearTimeout(clock);
+    paused = true;
+    held = false;
+    if (page() === "溪边漫步") render();
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauseTrip();
+});
+window.addEventListener("blur", pauseTrip);
+const species = ["白条", "鲫鱼", "桃花鱼", "青鱼", "鳜鱼", "灯尾鲤"],
+  monsters = ["泥团", "灯影狸"],
+  plans = [
+    [3, 1, 0, 3, 0, 1],
+    [0, 3, 1, 0, 3, 1],
+  ];
+const journal = () =>
+  s.creek ?? {
+    fish: Array(6).fill(0) as number[],
+    wins: [0, 0],
+    last: [0, 0, 0, 0],
+    pity: [0, 0],
+    marks: 0,
+  };
+function finish(text: string, win = false) {
+  clearTimeout(clock);
+  held = false;
+  mode = "result";
+  info = text;
+  if (!win) {
+    render();
+    return;
+  }
+  const c = structuredClone(journal()),
+    k = spot < 2 ? 0 : 2;
+  if (c.last[spot] === s.d) {
+    info += " · 练习完成";
+    render();
+    return;
+  }
+  if (!c.last.slice(k, k + 2).includes(s.d)) {
+    c.marks++;
+    info += " · 溪印 +1";
+  }
+  c.last[spot] = s.d;
+  if (k) c.wins[spot - 2] ||= s.d;
+  else {
+    let x =
+      Math.imul(s.seed ^ Math.imul(s.d, 71237) ^ (spot * 313), 1664525) >>> 0;
+    let rare = c.pity[spot] >= 3 || x % 100 < (weather(s.d) === "晴" ? 10 : 20);
+    const id = spot * 3 + (rare ? 2 : (x >>> 16) % 2);
+    c.pity[spot] = rare ? 0 : c.pity[spot] + 1;
+    info = species[id] + (c.fish[id] ? "又来啦" : " · 新鱼签") + " · " + info;
+    c.fish[id] ||= s.d;
+  }
+  commit({ ...s, creek: c }, "creek");
+}
+function stage() {
+  render();
+  if (manual || paused) return;
+  if (mode === "wait")
+    tripTimer(1000 + Math.random() * 1300, () => {
+      mode = "bite";
+      fx("pour", 1);
+      stage();
+    });
+  else if (mode === "bite")
+    tripTimer(1800, () => finish("鱼游走了。漂沉下时点提竿。"));
+  else if (mode === "reel") tripTimer(1350, () => beat(held));
+}
+function cast() {
+  progress = risk = turn = 0;
+  held = false;
+  mode = "wait";
+  info = "";
+  pattern = journal().fish.some(Boolean)
+    ? [..."缓缓缓缓冲冲"]
+        .map((x) => ({ x, r: Math.random() }))
+        .sort((a, b) => a.r - b.r)
+        .map((v) => v.x)
+        .join("")
+    : "缓缓冲缓冲缓";
+  fx("pour", 1);
+  stage();
+}
+function beat(pull: boolean) {
+  if (mode !== "reel" || paused) return;
+  if (!pull) risk = Math.max(0, risk - 1);
+  else if (pattern[turn] === "冲") risk += 2;
+  else progress++;
+  turn++;
+  if (risk >= 3) return finish("线绷得太紧了。冲刺时松手。");
+  if (turn === 6)
+    return finish(
+      progress >= 3 ? "成功上岸" : "鱼跑了，缓游时多收线。",
+      progress >= 3,
+    );
+  fx(pull ? "pick" : "tap");
+  if (!manual) {
+    $("beat").innerHTML = beatText();
+    tripTimer(1350, () => beat(held));
+  } else stage();
+}
+function fight(a: number) {
+  const damage = plans[spot - 2][turn];
+  if (a === 2 && !lit) return;
+  const hit = a === 2 ? 3 : a === 0 && damage !== 1 ? 2 : 0;
+  const loss = a === 1 || (a === 2 && damage === 1) ? 0 : damage;
+  lit = a === 2 ? false : (a === 1 && damage > 0) || lit;
+  foe -= hit;
+  turn++;
+  fx(a === 2 ? "coin" : a ? "step" : "pick");
+  if (foe <= 0) return finish(monsters[spot - 2] + "钻回了竹林", true);
+  hp -= loss;
+  if (hp <= 0 || turn === 6)
+    return finish("米糕领你回家了。护住撞击，再用灯破壳。");
+  info = ["挥杖", "护身", "照影"][a] + " · 对手 −" + hit + "　你 −" + loss;
+  render();
+}
+function begin(i: number) {
+  paused = false;
+  held = false;
+  px = i < 2 ? 31 : 27;
+  py = 82;
+  spot = i;
+  info = "";
+  turn = 0;
+  hp = 5;
+  foe = i === 2 ? 7 : 9;
+  lit = false;
+  mode = i < 2 ? "fish" : "fight";
+  render();
+}
+function wire() {
+  const map = document.getElementById("tripmap");
+  if (map && mode === "walk")
+    map.onclick = (e) => {
+      const box = map.getBoundingClientRect();
+      px = Math.min(
+        88,
+        Math.max(8, (100 * (e.clientX - box.left)) / box.width),
+      );
+      py = Math.max(
+        55,
+        Math.min(83, (100 * (e.clientY - box.top)) / box.height),
+      );
+      if (px > 37 && px < 56) {
+        if (s.fixed[0]) py = 73;
+        else px = 35;
+      }
+      if (px > 37 && !s.fixed[0]) px = 35;
+      if (py < 67) py = 67;
+      const h = $("walker");
+      h.style.left = px + "%";
+      h.style.top = py + "%";
+      fx("step");
+    };
+  if (map) drawTrip(map);
+  const pull = document.getElementById("pull");
+  if (pull) {
+    const hold = (v: boolean) => {
+      held = v;
+      pull.textContent = v ? "收线中 · 松开即放" : "按住收线";
+    };
+    pull.onpointerdown = (e) => {
+      pull.setPointerCapture(e.pointerId);
+      hold(true);
+    };
+    pull.onpointerup = pull.onlostpointercapture = () => hold(false);
+    pull.onpointercancel = pauseTrip;
+    pull.onkeydown = (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        hold(true);
+      }
+    };
+    pull.onkeyup = () => hold(false);
+  }
+}
+
+function beatText() {
+  return (
+    "<h3>第 " +
+    (turn + 1) +
+    " 拍 · " +
+    (pattern[turn] === "冲" ? "冲刺！松线" : "缓游 · 收线") +
+    "</h3>上岸 " +
+    progress +
+    "/3　张力 " +
+    risk +
+    "/3"
+  );
+}
+function shore() {
+  const c = journal(),
+    walk = mode === "walk";
+  const map =
+    '<div id="tripmap" class="' +
+    (s.slow ? "still" : "") +
+    '">' +
+    canvas() +
+    '<span id="walker" style="left:' +
+    px +
+    "%;top:" +
+    py +
+    '%"><i></i></span>' +
+    (mode === "fight"
+      ? ""
+      : walk
+        ? '<div class="loot">' +
+          ["♬", "✧", "▣"]
+            .slice(0, [2, 5, 8].filter((x) => c.marks >= x).length)
+            .join(" ") +
+          "</div>"
+        : '<div class="float">' + (mode === "bite" ? "！" : "♢") + "</div>") +
+    "</div>";
+  let body = "";
+  if (walk) {
+    body =
+      "<h3>溪印 " +
+      c.marks +
+      "　·　鱼签 " +
+      c.fish.filter(Boolean).length +
+      "/6</h3><small>点小路散步，或选一处去玩。每天两类活动各得一印。</small>" +
+      creekNote(c) +
+      '<div class="tripgrid">' +
+      ["浅滩钓鱼", "深潭钓鱼", "挑战泥团", "挑战灯影狸"]
+        .map((t, j) => {
+          const need =
+            j < 2
+              ? s.d < 2
+                ? "春二日起"
+                : j === 1 && !s.fixed[0]
+                  ? "修桥后"
+                  : ""
+              : s.d < 3
+                ? "春三日起"
+                : j === 3 && !c.wins[0]
+                  ? "先胜泥团"
+                  : "";
+          return b(
+            t +
+              "<br><small>" +
+              (need ||
+                (c.last[j] === s.d
+                  ? "今日已获 · 练习"
+                  : j < 2
+                    ? "借竿免费"
+                    : "六回合护灯")) +
+              "</small>",
+            () => begin(j),
+            "",
+            need ? "disabled" : "",
+          );
+        })
+        .join("") +
+      "</div>" +
+      b(
+        "翻看溪边图鉴",
+        () => {
+          mode = "book";
+          render();
+        },
+        "full",
+      );
+  } else if (mode === "book")
+    body =
+      "<h3>鱼签与竹林足迹</h3>" +
+      [...species, ...monsters]
+        .map((x, i) => {
+          const day = [...c.fish, ...c.wins][i];
+          return row(x, day ? "第 " + day + " 天" : "尚未遇见");
+        })
+        .join("") +
+      "风铃 2 印 · 竹灯 5 印 · 相框 8 印";
+  else if (mode === "fight") {
+    const d = plans[spot - 2][turn];
+    body =
+      "<h3>" +
+      monsters[spot - 2] +
+      "　体力 " +
+      foe +
+      " · 第 " +
+      (turn + 1) +
+      "/6 回合</h3>下一招 · " +
+      (d === 3 ? "撞击 −3" : d ? "缩壳 −1，免疫竹杖" : "蓄势 · 无伤害") +
+      "<p>你的体力 " +
+      hp +
+      "/5　灯火 " +
+      (lit ? "已亮" : "未亮") +
+      "</p><div class=tripgrid>" +
+      b("挥杖 −2", () => fight(0)) +
+      b("护身点灯", () => fight(1)) +
+      b("照影 −3", () => fight(2), "", lit ? "" : "disabled") +
+      "</div><small>护住攻击点灯，照影可穿壳。六回合内获胜。</small><p>" +
+      info +
+      "</p>";
+  } else if (mode === "result")
+    body =
+      "<h3>" +
+      esc(info) +
+      "</h3>" +
+      b("再来一次", () => begin(spot), "full ok");
+  else if (paused)
+    body = b(
+      "已暂停 · 继续",
+      () => {
+        paused = false;
+        stage();
+      },
+      "full ok",
+    );
+  else if (mode === "fish")
+    body =
+      "<h3>" +
+      (spot ? "深潭" : "浅滩") +
+      " · 六拍钓鱼</h3>缓游收线，冲刺放线。六拍结束收满 3 格上岸，张力满 3 脱钩。" +
+      b(
+        "逐拍练习 · 同等奖励",
+        () => {
+          manual = true;
+          cast();
+        },
+        "full ok",
+      ) +
+      b(
+        "实时抛竿 · 按住收线",
+        () => {
+          manual = false;
+          cast();
+        },
+        "full",
+      );
+  else if (mode === "wait")
+    body = b(
+      manual ? "等待鱼漂下沉" : "等水花，别急",
+      () => {
+        if (manual) {
+          mode = "bite";
+          stage();
+        }
+      },
+      "full",
+    );
+  else if (mode === "bite")
+    body = b(
+      "鱼漂沉了 · 提竿！",
+      () => {
+        held = false;
+        mode = "reel";
+        stage();
+      },
+      "full hot",
+    );
+  else
+    body =
+      '<div id="beat">' +
+      beatText() +
+      "</div>" +
+      (manual
+        ? '<div class="tripgrid">' +
+          b("收线", () => beat(true), "ok") +
+          b("放线", () => beat(false)) +
+          "</div>"
+        : '<button id="pull" class="full ok">按住收线</button>');
+  return (
+    map +
+    '<div class="tripbody">' +
+    body +
+    (walk
+      ? ""
+      : b(
+          "返回溪边",
+          () => {
+            resetTrip();
+            render();
+          },
+          "full",
+        )) +
+    "</div>"
+  );
+}
+
+function drawTrip(map: HTMLElement) {
+  const c = map.querySelector("canvas")!,
+    ctx = c.getContext("2d")!;
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  ctx.clearRect(0, 0, c.width, c.height);
+  map.dataset.view =
+    mode === "fight" || (mode === "result" && spot >= 2)
+      ? "battle"
+      : mode === "walk" || mode === "book"
+        ? "home"
+        : "river";
+  const ink = "#392c2a";
+  function sprite(
+    x: number,
+    y: number,
+    rows: string[],
+    palette: string[],
+    scale = 1,
+  ) {
+    rows.forEach((row, j) =>
+      [...row].forEach((t, k) => {
+        if (t !== ".")
+          rect(x + k * scale, y + j * scale, scale, scale, palette[+t]);
+      }),
+    );
+  }
+  if (mode === "fight" || (mode === "result" && spot >= 2)) {
+    rect(0, 0, 195, 120, "#192c4066");
+    for (let j = 0; j < 18; j++) {
+      const x = j < 9 ? j * 5 : 194 - (j - 9) * 5;
+      const h = 75 + ((j * 23) % 40);
+      rect(x, 0, 4, h, "#215147");
+      rect(x, 0, 1, h, "#94c883");
+      for (let k = j; k < h; k += 17) {
+        rect(x - 1, k, 6, 2, "#193b36");
+        rect(x - 4, k + 4, 5, 2, "#7fae67");
+        rect(x - 7, k + 6, 4, 2, "#438750");
+      }
+    }
+    rect(115, 91, 43, 4, "#21332d80");
+    sprite(
+      112,
+      48,
+      spot === 2
+        ? [
+            "......00..000...",
+            "......0300330...",
+            ".......03300....",
+            ".....0000000....",
+            "...0011111120...",
+            "..014411111120..",
+            ".01141111111120.",
+            ".01100111100120.",
+            "0111050111051120",
+            "0111001111001120",
+            "0116611001166120",
+            ".02111111111120.",
+            ".02222222222220.",
+            "..000000000000..",
+          ]
+        : [
+            ".00..........00.",
+            ".010........010.",
+            ".01200000000210.",
+            ".01211111111210.",
+            ".01111444411110.",
+            "0111111441111110",
+            "0122221441222210",
+            "0125052442505210",
+            "0110004444000110",
+            ".01444400444410.",
+            ".01444444444410.",
+            "..012222222210..",
+            "..022114411220..",
+            "...0000000000...",
+          ],
+      [
+        ink,
+        spot === 2 ? "#b67b4c" : "#d87338",
+        "#6c4134",
+        "#8ace40",
+        "#ffe2a4",
+        "white",
+        "#f58866",
+      ],
+      3,
+    );
+    for (let j = 0; j < 17; j++)
+      rect(30 + j * 8, (j * 47) % 95, 2, 2, "#ffed87");
+  } else if (["fish", "wait", "bite", "reel"].includes(mode)) {
+    rect(0, 0, 195, 120, "#17333744");
+    for (let y = 74; y < 120; y++) {
+      const x = 76 - (y - 74);
+      rect(x, y, 195 - x, 1, y % 5 === 0 ? "#438e93" : "#347e89");
+      for (let i = 0; i < 3; i++)
+        rect(x + ((y * 39 + i * 45) % 115), y, 7, 1, "#71b9ae");
+    }
+    for (let i = 0; i < 3; i++)
+      sprite(
+        112 + i * 22,
+        86 + i * 8,
+        ["...111..1", ".12233111", "...111..1"],
+        [ink, "#25545b", "#19373d", "#449d92"],
+        2,
+      );
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(63, 92);
+    ctx.lineTo(87, 53);
+    ctx.stroke();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(87, 53);
+    ctx.lineTo(105, 85);
+    ctx.stroke();
+  }
+  const person = document.createElement("canvas");
+  person.width = 19;
+  person.height = 23;
+  const p = person.getContext("2d")!;
+  const colors = [
+    ink,
+    "#f8bf51",
+    "#c57836",
+    "#ffcc95",
+    "#324f75",
+    "#fcf1cf",
+    "#b64529",
+    "#6ca242",
+  ];
+  [
+    ".......00000.......",
+    ".....001111100.070.",
+    "....01115111110770.",
+    "....011111111170...",
+    "...0222222222220...",
+    "..011111111111110..",
+    "0011111111111111100",
+    "0222222222222222220",
+    ".00000000000000000.",
+    "...0003033333300...",
+    "...0033333033030...",
+    "....033333033030...",
+    ".....0333333330....",
+    "......00000000.....",
+    ".....054455450.....",
+    "....05544664450....",
+    "....03344446630....",
+    ".....004444400.....",
+    "......0444440......",
+    "......0440440......",
+    "......0220220......",
+    ".....000000000.....",
+  ].forEach((r, y) =>
+    [...r].forEach((v, x) => {
+      if (v !== ".") {
+        p.fillStyle = colors[+v];
+        p.fillRect(x, y, 1, 1);
+      }
+    }),
+  );
+  $("walker").replaceChildren(person);
+}
+
+function creekNote(c: ReturnType<typeof journal>) {
+  const notes = [
+    "米糕在河边伸了伸爪子。明早，来看看它在等什么吧。",
+    "阿沅在岸边留了根竹竿。浮漂沉下去，再提竿。",
+    "小砚把你的第一条鱼画在了信封上。等你再来，给它添个伴。",
+    "竹林里有两排小脚印。米糕拦在你面前，叼来一盏竹灯。",
+    "谷婆婆指着一片泥点子笑了。打赢泥团啦？再往里走走吧。",
+    "灯影狸回窝了，留下半截烛芯。夜里，桥头又亮了一点。",
+    "一阵风掠过，檐下的风铃响了。米糕竖起一只耳朵。",
+  ];
+  const n =
+    s.d < 2
+      ? 0
+      : c.wins[1]
+        ? 5
+        : c.wins[0]
+          ? 4
+          : s.d >= 3 && !c.fish.some(Boolean)
+            ? 3
+            : !c.fish.some(Boolean)
+              ? 1
+              : c.marks >= 2
+                ? 6
+                : 2;
+  return '<p class="note">' + notes[n] + "</p>";
 }

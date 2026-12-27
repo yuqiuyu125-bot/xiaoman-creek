@@ -54,7 +54,7 @@ try {
               };
             }),
         );
-      await p.goto("http://127.0.0.1:4189/creek/");
+      await p.goto("http://127.0.0.1:4189/creek/?classic");
       await p.waitForTimeout(500);
       await shot("start");
       await click("静音进入");

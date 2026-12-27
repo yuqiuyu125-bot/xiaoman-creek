@@ -66,6 +66,15 @@ const schema = z
     harvest: num,
     guide: flag,
     slow: flag,
+    creek: z
+      .object({
+        fish: num.array().length(6),
+        wins: num.array().length(2),
+        last: num.array().length(4),
+        pity: num.max(3).array().length(2),
+        marks: num,
+      })
+      .optional(),
   })
   .refine(
     (s) =>
@@ -206,8 +215,13 @@ export function reserve(s: State, id: number) {
           materials(
             s,
             i,
-            +!materials(s, i).every(
-              (k) => s.bag[k] >= count(materials(s, i), k),
+            +(
+              materials(s, i, 1).every(
+                (k) => s.bag[k] >= count(materials(s, i, 1), k),
+              ) &&
+              !materials(s, i).every(
+                (k) => s.bag[k] >= count(materials(s, i), k),
+              )
             ),
           ),
           id,
@@ -393,7 +407,24 @@ export function applyAction(
     case "refresh":
       check(fixed[1] && s.orders[i]);
       once(act);
-      s.orders[i] = offers(s, 1)[Number(s.orders[i].id.split("-")[2])];
+      {
+        const old = s.orders[i],
+          slot = Number(old.id.split("-")[2]);
+        check([0, 1, 2].includes(slot), "此委托暂不能更换，明日更新");
+        const key = (o: Order) => o.who + ":" + [...o.items].sort().join();
+        for (let j = 1; j <= 8; j++) {
+          const next = offers(s, j)[slot];
+          if (
+            ![...s.orders, ...s.taken].some(
+              (x) => key(x) === key(next) || x.id === next.id,
+            )
+          ) {
+            s.orders[i] = next;
+            break;
+          }
+        }
+        check(s.orders[i] !== old, "暂无新委托，次数保留");
+      }
       break;
     case "chat":
     case "give":

@@ -86,7 +86,18 @@ export async function loop(id: string, k: number) {
       src.connect(g);
       g.connect(buses[k]);
       g.gain.value = 0;
-      g.gain.linearRampToValueAtTime(id === "lantern" ? 0.55 : 1, t + 1.5);
+      g.gain.linearRampToValueAtTime(
+        (
+          {
+            lantern: 0.55,
+            cicada: 0.5,
+            leaves: 1.35,
+            tiles: 1.23,
+            fire: 1.35,
+          } as Record<string, number>
+        )[id] ?? 1,
+        t + 1.5,
+      );
       src.start();
       current[k] = src;
       gains[k] = g;

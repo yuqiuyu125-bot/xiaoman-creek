@@ -314,10 +314,30 @@ export function draw(
     r(51, 84, 2, 10, bark);
     r(44, 84, 16, 5, wood);
   }
-  if (s.decor[1] || s.love[1] >= 15 || s.decor[2])
+  if (s.decor[1]) {
+    r(20, 55, 6, 8, gold);
+    r(47, 55, 6, 8, gold);
+  }
+  if (s.love[1] >= 15 || s.decor[2])
     for (let i = 0; i < 5; i++)
       oval(75 + i * 6, 73, 1, 2, s.decor[2] ? white : gold);
 
+  const marks = s.creek?.marks ?? 0;
+  if (marks >= 2) {
+    r(59, 50, 1, 8, bark);
+    oval(59, 58, 3, 2, gold);
+    r(59, 60, 1, 4, "#c44637");
+  }
+  if (marks >= 5) {
+    r(66, 89, 2, 12, bark);
+    r(64, 85, 6, 6, ink);
+    r(65, 86, 4, 4, gold);
+  }
+  if (marks >= 8) {
+    r(22, 54, 10, 10, ink);
+    r(23, 55, 8, 8, cream);
+    oval(27, 59, 3, 2, "#4c998c");
+  }
   const fan = fixed(1);
   const pixels = g.getImageData(0, 0, w, h).data;
   const streams = water.filter(({ x, y }) => {
