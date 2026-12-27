@@ -1,3 +1,4 @@
+import { paintHero } from "./hero.ts";
 import { village as mountVillage } from "./village.ts";
 import { sceneMotion } from "./motion.ts";
 import { packet } from "./crops.ts";
@@ -229,8 +230,8 @@ async function commit(next: State, act: string, done?: () => void) {
     );
   if (act === "sleep" || act === "import" || act === "new") {
     resetTrip();
-    px = 28;
-    py = 79;
+    px = 45;
+    py = 58;
     stack = [];
     zone = 0;
     seed = season(s.d) * 4;
@@ -1734,8 +1735,8 @@ let mode = "walk",
   info = "",
   clock = 0,
   manual = true,
-  px = 28,
-  py = 79,
+  px = 45,
+  py = 58,
   paused = false;
 function resetTrip() {
   clearTimeout(clock);
@@ -1894,20 +1895,12 @@ function wire() {
   if (map && mode === "walk")
     map.onclick = (e) => {
       const box = map.getBoundingClientRect();
-      px = Math.min(
-        88,
-        Math.max(8, (100 * (e.clientX - box.left)) / box.width),
+      // Follow the stone lane above the fence in this cropped view.
+      px = Math.max(
+        32,
+        Math.min(57, (100 * (e.clientX - box.left)) / box.width),
       );
-      py = Math.max(
-        55,
-        Math.min(83, (100 * (e.clientY - box.top)) / box.height),
-      );
-      if (px > 37 && px < 56) {
-        if (s.fixed[0]) py = 73;
-        else px = 35;
-      }
-      if (px > 37 && !s.fixed[0]) px = 35;
-      if (py < 67) py = 67;
+      py = 58 + Math.abs(px - 45) * 0.75;
       const h = $("walker");
       h.style.left = px + "%";
       h.style.top = py + "%";
@@ -1970,7 +1963,9 @@ function shore() {
             .slice(0, [2, 5, 8].filter((x) => c.marks >= x).length)
             .join(" ") +
           "</div>"
-        : '<div class="float">' + (mode === "bite" ? "！" : "♢") + "</div>") +
+        : mode === "bite"
+          ? '<div class="float">！</div>'
+          : "") +
     "</div>";
   let body = "";
   if (walk) {
@@ -2231,80 +2226,42 @@ function drawTrip(map: HTMLElement) {
     );
     for (let j = 0; j < 17; j++)
       rect(30 + j * 8, (j * 47) % 95, 2, 2, "#ffed87");
-  } else if (["fish", "wait", "bite", "reel"].includes(mode)) {
-    rect(0, 0, 195, 120, "#17333744");
-    for (let y = 74; y < 120; y++) {
-      const x = 76 - (y - 74);
-      rect(x, y, 195 - x, 1, y % 5 === 0 ? "#438e93" : "#347e89");
-      for (let i = 0; i < 3; i++)
-        rect(x + ((y * 39 + i * 45) % 115), y, 7, 1, "#71b9ae");
+  } else if (map.dataset.view === "river") {
+    c.width = 585;
+    c.height = 360;
+    ctx.scale(3, 3);
+    ctx.lineCap = "round";
+    const rod = new Path2D("M113 77 Q133 25 145 28");
+    ctx.strokeStyle = "#442922";
+    ctx.lineWidth = 2.4;
+    ctx.stroke(rod);
+    ctx.strokeStyle = "#f5c67a";
+    ctx.lineWidth = 0.9;
+    ctx.stroke(rod);
+    const y = mode === "bite" ? 55 : 49;
+    ctx.strokeStyle = "#fff8df";
+    ctx.lineWidth = 0.65;
+    ctx.stroke(new Path2D("M145 28 Q152 38 166 " + y));
+    for (const r of [7, 11]) {
+      ctx.beginPath();
+      ctx.ellipse(166, y + 3, r, r * 0.31, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    for (let i = 0; i < 3; i++)
-      sprite(
-        112 + i * 22,
-        86 + i * 8,
-        ["...111..1", ".12233111", "...111..1"],
-        [ink, "#25545b", "#19373d", "#449d92"],
-        2,
-      );
+    ctx.beginPath();
+    ctx.ellipse(166, y, 2.7, 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#ff5330";
+    ctx.fill();
+    ctx.lineWidth = 1;
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(63, 92);
-    ctx.lineTo(87, 53);
     ctx.stroke();
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = 0.6;
-    ctx.beginPath();
-    ctx.moveTo(87, 53);
-    ctx.lineTo(105, 85);
-    ctx.stroke();
+    rect(163.7, y - 1, 4.6, 1.8, "#fff4bd");
   }
   const person = document.createElement("canvas");
-  person.width = 19;
-  person.height = 23;
+  person.width = 152;
+  person.height = 180;
   const p = person.getContext("2d")!;
-  const colors = [
-    ink,
-    "#f8bf51",
-    "#c57836",
-    "#ffcc95",
-    "#324f75",
-    "#fcf1cf",
-    "#b64529",
-    "#6ca242",
-  ];
-  [
-    ".......00000.......",
-    ".....001111100.070.",
-    "....01115111110770.",
-    "....011111111170...",
-    "...0222222222220...",
-    "..011111111111110..",
-    "0011111111111111100",
-    "0222222222222222220",
-    ".00000000000000000.",
-    "...0003033333300...",
-    "...0033333033030...",
-    "....033333033030...",
-    ".....0333333330....",
-    "......00000000.....",
-    ".....054455450.....",
-    "....05544664450....",
-    "....03344446630....",
-    ".....004444400.....",
-    "......0444440......",
-    "......0440440......",
-    "......0220220......",
-    ".....000000000.....",
-  ].forEach((r, y) =>
-    [...r].forEach((v, x) => {
-      if (v !== ".") {
-        p.fillStyle = colors[+v];
-        p.fillRect(x, y, 1, 1);
-      }
-    }),
-  );
+  p.scale(2, 2);
+  paintHero(p, 38, 87, 1, 0);
   $("walker").replaceChildren(person);
 }
 

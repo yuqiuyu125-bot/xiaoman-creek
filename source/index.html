@@ -1,9 +1,20 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1, viewport-fit=cover"
-  /><title>小满溪</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>小满溪</title>
+    <link
+      rel="preload"
+      as="image"
+      href="/mobile.webp"
+      media="(max-width:760px),(pointer:coarse)"
+      fetchpriority="high"
+    />
+  </head>
   <div id="game"></div>
   <div id="toast" role="status"></div>
   <script type="module" src="./src/main.ts"></script>

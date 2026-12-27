@@ -62,20 +62,58 @@ async function load(id: string) {
   if (!r.ok) throw Error();
   return ctx.decodeAudioData(await r.arrayBuffer());
 }
+let pending: AbortController | undefined;
+const recent = new Map<string, AudioBuffer>();
+async function music(id: string, early: (b: AudioBuffer) => void) {
+  const hit = recent.get(id);
+  if (hit) return hit;
+  pending = new AbortController();
+  const response = await fetch("./audio/" + id + ".mp3", {
+    signal: pending.signal,
+    priority: "high",
+  });
+  if (!response.ok) throw Error();
+  // Decode the opening separately when supported, without blocking the complete track.
+  const reader = response.clone().body?.getReader();
+  if (reader)
+    void (async () => {
+      try {
+        const head = new Uint8Array(49152);
+        let n = 0;
+        while (n < head.length) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          head.set(value.subarray(0, head.length - n), n);
+          n += value.length;
+        }
+        const b = await ctx.decodeAudioData(head.buffer);
+        if (b.duration >= 2) early(b);
+      } catch {
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+    })();
+  const b = await ctx.decodeAudioData(await response.arrayBuffer());
+  if (recent.size >= 2) recent.delete(recent.keys().next().value!);
+  recent.set(id, b);
+  return b;
+}
 export async function loop(id: string, k: number) {
   if (!ctx || settings.mute || wanted[k] === id) return;
   wanted[k] = id;
   const version = ++serial[k];
-  try {
-    const buf = id ? await load(id) : null;
-    if (serial[k] !== version) return;
+  let finished = false,
+    preview: AudioBuffer | undefined,
+    start = 0;
+  function play(buf: AudioBuffer | null) {
+    const fade = preview ? 0.08 : current[k] ? 0.65 : 0.16;
     const t = ctx.currentTime;
     if (current[k]) {
       let p = gains[k].gain;
       p.cancelScheduledValues(t);
       p.setValueAtTime(p.value, t);
-      p.linearRampToValueAtTime(0, t + 1.5);
-      current[k].stop(t + 1.55);
+      p.linearRampToValueAtTime(0, t + fade);
+      current[k].stop(t + fade + 0.05);
       delete current[k];
     }
     if (buf) {
@@ -85,7 +123,7 @@ export async function loop(id: string, k: number) {
       src.loop = true;
       src.connect(g);
       g.connect(buses[k]);
-      g.gain.value = 0;
+      g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(
         (
           {
@@ -96,14 +134,36 @@ export async function loop(id: string, k: number) {
             fire: 1.35,
           } as Record<string, number>
         )[id] ?? 1,
-        t + 1.5,
+        t + fade,
       );
-      src.start();
+      src.start(
+        t,
+        preview ? ((t - start) % preview.duration) % buf.duration : 0,
+      );
       current[k] = src;
       gains[k] = g;
     }
+  }
+  try {
+    if (k === 0) pending?.abort();
+    const buf = !id
+      ? null
+      : k === 0
+        ? await music(id, (b) => {
+            if (finished || serial[k] !== version) return;
+            start = ctx.currentTime;
+            play(b);
+            preview = b;
+          })
+        : await load(id);
+    finished = true;
+    if (serial[k] === version) play(buf);
   } catch {
-    if (serial[k] === version) wanted[k] = "";
+    finished = true;
+    if (serial[k] === version) {
+      wanted[k] = "";
+      if (preview) play(null);
+    }
   }
 }
 let last = 0;

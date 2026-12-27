@@ -1,3 +1,4 @@
+import { paintHero } from "./hero.ts";
 import { plant } from "./crops.ts";
 import { ready, type State } from "./game.ts";
 import { weather, season } from "./data.ts";
@@ -37,7 +38,7 @@ const roads = [
 function terrain(bridge: boolean) {
   const grid = new Uint8Array(W * H);
   for (let i = 1; i < roads.length; i++) {
-    if ([3, 15, 20, 22, 24].includes(i)) continue;
+    if ([3, 16, 22, 24, 26].includes(i)) continue;
     const [x, y, r] = roads[i - 1],
       [u, v, s] = roads[i];
     for (let j = 0; j <= 32; j++) {
@@ -51,6 +52,9 @@ function terrain(bridge: boolean) {
             grid[l * W + k] = 1;
     }
   }
+  // Fence posts and vegetable beds. Leave the path east of the gate clear.
+  for (let row = 98; row <= 131; row++)
+    grid.fill(0, row * W, row * W + (row <= 108 ? 55 : 53));
   return grid;
 }
 let pos: Point = [45, 85],
@@ -91,6 +95,13 @@ export function village(
         best = k;
       }
       for (const z of [1, -1, W, -W, W + 1, W - 1, -W - 1, -W + 1]) {
+        const dy = Math.sign(z) * W;
+        if (
+          Math.abs(z) > 1 &&
+          Math.abs(z) !== W &&
+          (!grid[k + dy] || !grid[k + z - dy])
+        )
+          continue;
         if (grid[k + z] && parent[k + z] === -1) {
           parent[k + z] = k;
           q.push(k + z);
@@ -158,58 +169,13 @@ export function village(
     g.fillRect(Math.round(x), Math.round(y), w, h);
   };
   function hero() {
-    g.save();
-    g.translate(Math.round(pos[0] * 5), Math.round(pos[1] * 5));
-    g.scale(face, 1);
-    g.fillStyle = "#38251965";
-    g.beginPath();
-    g.ellipse(0, 0, 26, 6, 0, 0, Math.PI * 2);
-    g.fill();
-    const step =
-      path.length && !calm ? Math.round(Math.sin(walk * 0.85) * 4) : 0;
-    for (let i of [-1, 1]) {
-      box(i * 8 - 6, -15 + i * step, 13, 14, "#38242a");
-      box(i * 8 - 4, -10 + i * step, 10, 6, "#9c542a");
-    }
-    g.translate(0, -Math.abs(step) / 2);
-    const rows = [
-      "..........0000...77..",
-      ".......000222200770..",
-      ".....0022555551270...",
-      "....02255551111120...",
-      "..00211111112222200..",
-      "002555222222111111200",
-      "022211111111122222220",
-      "...000000000000000...",
-      "....0000033333330....",
-      "....0000333033300....",
-      "....0030333033300....",
-      ".....000333333330....",
-      "......0033333330.....",
-      "......055666550......",
-      ".....05554564550.....",
-      ".....05544446550.....",
-      ".....03344446660.....",
-      ".....00044446660.....",
-      ".......04444400......",
-      ".......0000000.......",
-    ];
-    const col = [
-      "#352427",
-      "#f6bb51",
-      "#b7742d",
-      "#ffcb8e",
-      "#34557a",
-      "#fff3cd",
-      "#cd4326",
-      "#7fb93b",
-    ];
-    rows.forEach((row, j) =>
-      [...row].forEach((n, i) => {
-        if (n !== ".") box(i * 3 - 31, j * 3 - 71, 3, 3, col[+n]);
-      }),
+    paintHero(
+      g,
+      pos[0] * 5,
+      pos[1] * 5,
+      face,
+      path.length && !calm ? Math.sin(walk * 0.85) * 4 : 0,
     );
-    g.restore();
   }
   function draw() {
     g.clearRect(0, 0, 470, 835);

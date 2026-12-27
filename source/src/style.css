@@ -979,3 +979,47 @@ main.village {
     width: 1px;
   }
 }
+
+#game,
+#game * {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#game input,
+#game textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+#valley,
+#walker canvas,
+#tripmap[data-view="river"] canvas {
+  image-rendering: auto;
+}
+#walker {
+  width: 19%;
+}
+#tripmap[data-view="river"] {
+  background-size: 165% auto;
+  background-position: 100% 71%;
+}
+#tripmap[data-view="river"] #walker {
+  left: 54% !important;
+  top: 71% !important;
+  width: 22%;
+  transition: none;
+}
+#tripmap .float {
+  left: 85%;
+  top: 20%;
+  transform: translate(-50%, -50%);
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .vista,
+  .cover,
+  #tripmap {
+    background-image: url(/mobile.webp);
+  }
+}
