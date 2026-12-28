@@ -1,8 +1,8 @@
 import { parse, type State } from "./game.ts";
 let db: IDBDatabase;
-export async function open() {
+export async function open(name = "xiaoman-creek") {
   db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open("xiaoman-creek", 1);
+    const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore("farm");
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

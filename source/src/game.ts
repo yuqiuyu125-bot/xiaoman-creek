@@ -1,3 +1,4 @@
+import { looks, owned } from "./looks.ts";
 import { z } from "zod";
 import {
   names,
@@ -31,6 +32,12 @@ const schema = z
   .object({
     schemaVersion: z.literal(2),
     farmId: str.min(1),
+    look: num.max(looks.length - 1).optional(),
+    unlocks: num
+      .max(looks.length - 1)
+      .array()
+      .max(looks.length)
+      .optional(),
     revision: num,
     d: num.min(1),
     seed: num,
@@ -78,6 +85,7 @@ const schema = z
   })
   .refine(
     (s) =>
+      (s.look === undefined || owned(s.unlocks, s.look)) &&
       s.plots.every((a) => !a || a.age <= days(a.id)) &&
       s.jobs.every((j) => !j || j.due <= s.d + 2) &&
       s.fixed.every((d, i) => !d || (d >= opens[i] && d <= s.d)) &&
@@ -274,6 +282,17 @@ export function applyAction(
   const o = [...s.taken, ...s.orders][i];
   check(Number.isSafeInteger(i) && Number.isSafeInteger(n));
   switch (act) {
+    case "outfit": {
+      check(i >= 0 && i < looks.length);
+      const look = looks[i];
+      if (!owned(s.unlocks, i)) {
+        check(extra === "buy", "请确认解锁");
+        spend(-look.cost, "衣橱·" + look.title);
+        (s.unlocks ??= []).push(i);
+      }
+      s.look = i;
+      break;
+    }
     case "plant":
       check(
         i >= 0 && i < plots.length && !p && shelf(d).includes(n),

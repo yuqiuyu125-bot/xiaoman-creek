@@ -1,4 +1,13 @@
-import { paintHero } from "./hero.ts";
+import { loadRole, pin, holdPoint } from "./roles.ts";
+const showcase =
+  location.protocol === "file:" ||
+  new URLSearchParams(location.search).has("cast");
+const trial =
+  showcase ||
+  location.protocol === "file:" ||
+  new URLSearchParams(location.search).has("lan");
+import { looks, owned } from "./looks.ts";
+import { paintHero, type Pose } from "./hero.ts";
 import { village as mountVillage } from "./village.ts";
 import { sceneMotion } from "./motion.ts";
 import { packet } from "./crops.ts";
@@ -103,6 +112,232 @@ const row = (title: string, actions = "", sub = "") =>
   "</div>" +
   actions +
   "</div>";
+let chosen = 0,
+  direction = 0,
+  demo = 0,
+  animFrame = 0;
+let farmPose: Pose = "idle",
+  farmStart = 0,
+  move: Pose = "idle",
+  moveStart = 0;
+const demos = ["待机", "行走", "农作", "钓鱼", "战斗"];
+const poses: Pose[][] = [
+  ["idle"],
+  ["walk"],
+  ["plant", "water", "pick"],
+  ["cast", "fish", "reel"],
+  ["strike", "guard", "light"],
+];
+const reduceMotion = () =>
+  s.slow || matchMedia("(prefers-reduced-motion:reduce)").matches;
+function animate(fn: (t: number) => void) {
+  const calm = reduceMotion();
+  fn(0);
+  if (calm) return;
+  let last = 0;
+  const loop = (time: number) => {
+    if (!document.hidden && time - last > 36) {
+      last = time;
+      fn(time / 1000);
+    }
+    animFrame = requestAnimationFrame(loop);
+  };
+  animFrame = requestAnimationFrame(loop);
+}
+function wardrobe() {
+  const look = looks[chosen],
+    have = owned(s.unlocks, chosen),
+    active = chosen === (s.look ?? 0),
+    short = look.cost - s.gold;
+  const rotate = (n: number) => {
+    direction = (direction + n + 8) % 8;
+    render();
+  };
+  const apply = () => {
+    const id = chosen;
+    if (have) act("outfit", id);
+    else
+      ask(
+        "花 " +
+          look.cost +
+          " 金解锁并换上「" +
+          look.name +
+          " · " +
+          look.title +
+          "」？<br>解锁后剩余 " +
+          (s.gold - look.cost) +
+          " 金，可随时免费换回。",
+        () => act("outfit", id, 1, "buy"),
+      );
+  };
+  return (
+    '<div class="closet" style="--tint:' +
+    look.tint +
+    '"><div class="mirror">' +
+    '<span class="balance">' +
+    icon("金") +
+    s.gold +
+    "</span>" +
+    b("‹", () => rotate(-1), "spin", 'aria-label="左转"') +
+    '<canvas id="model" data-look="' +
+    chosen +
+    '" width="480" height="375" aria-label="' +
+    look.name +
+    '动作预览"></canvas>' +
+    b("›", () => rotate(1), "spin", 'aria-label="右转"') +
+    "<b>" +
+    look.name +
+    " · " +
+    look.title +
+    '</b></div><div class="demos">' +
+    demos
+      .map((t, j) =>
+        b(
+          t,
+          () => {
+            demo = j;
+            render();
+          },
+          j === demo ? "ok" : "",
+          'aria-pressed="' + (demo === j) + '"',
+        ),
+      )
+      .join("") +
+    '</div><div class="rack">' +
+    (trial && !showcase ? looks.slice(0, 2) : looks)
+      .map((v, j) => {
+        const current = j === (s.look ?? 0),
+          has = owned(s.unlocks, j);
+        return b(
+          '<canvas data-skin="' +
+            j +
+            '" width="144" height="126"></canvas><span>' +
+            v.title +
+            "</span><small>" +
+            (current ? "已穿戴" : has ? "已拥有" : v.cost + " 金") +
+            "</small>",
+          () => {
+            chosen = j;
+            render();
+          },
+          chosen === j ? "previewing" : "",
+          'aria-pressed="' + (chosen === j) + '" style="--dye:' + v.tint + '"',
+        );
+      })
+      .join("") +
+    (trial && !showcase
+      ? "</div>"
+      : '<div class="collection"><b>' +
+        looks.filter((_, j) => owned(s.unlocks, j)).length +
+        " / " +
+        looks.length +
+        "</b><span>已收集</span></div></div>") +
+    b(
+      active
+        ? "正在穿戴"
+        : have
+          ? "换上 · " + look.title
+          : short > 0
+            ? "还差 " + short + " 金"
+            : look.cost + " 金 · 解锁并换上",
+      apply,
+      "full ok",
+      active || (!have && short > 0) ? "disabled" : "",
+    ) +
+    "</div>"
+  );
+}
+let thumbs: HTMLImageElement | undefined;
+function thumbnail(c: HTMLCanvasElement, id: number) {
+  const g = c.getContext("2d")!;
+  if (!id) {
+    paintHero(g, 72, 122, 0, 0, 0, "idle", 0, 1.43);
+    return;
+  }
+  if (!thumbs) {
+    thumbs = new Image();
+    thumbs.src = "./closet.webp";
+  }
+  const img = thumbs;
+  const drawThumb = () =>
+    g.drawImage(
+      img,
+      ((id - 1) % 5) * 128,
+      Math.floor((id - 1) / 5) * 128,
+      128,
+      128,
+      9,
+      0,
+      126,
+      126,
+    );
+  if (img.complete && img.naturalWidth) drawThumb();
+  else img.addEventListener("load", drawThumb, { once: true });
+}
+async function showModel(c: HTMLCanvasElement) {
+  const use = document.querySelector<HTMLButtonElement>(".closet .full")!;
+  const disabled = use.disabled;
+  use.disabled = true;
+  c.dataset.status = "loading";
+  const status = c.parentElement!.querySelector("b")!;
+  const label = status.textContent;
+  const timer = setTimeout(() => {
+    if (c.isConnected) status.textContent = "正在加载 · " + looks[chosen].name;
+  }, 200);
+  try {
+    await loadRole(chosen);
+  } catch {
+    clearTimeout(timer);
+    if (c.isConnected) {
+      status.textContent = "加载失败，点角色重试";
+      c.dataset.status = "failed";
+    }
+    return;
+  }
+  clearTimeout(timer);
+  if (!c.isConnected) return;
+  status.textContent = label;
+  use.disabled = disabled;
+  c.dataset.status = "ready";
+  const p = c.getContext("2d")!,
+    start = performance.now() / 1000;
+  const list = poses[demo];
+  {
+    c.width = 460;
+    c.height = 466;
+  }
+  animate((t) => {
+    const f = t ? Math.max(0, t - start) / 1.12 : 0.48;
+    const pose = list[Math.floor(f) % list.length];
+    p.clearRect(0, 0, c.width, c.height);
+    {
+      const action = demo > 1,
+        mirror = direction > 4 ? -1 : 1;
+      const offset =
+        chosen !== 1 ? 0 : action ? -12 : direction === 0 ? 22 : 32;
+      paintHero(
+        p,
+        230 + mirror * offset,
+        426,
+        chosen,
+        direction,
+        t,
+        pose,
+        f % 1,
+        action
+          ? 3.78
+          : chosen === 1 || chosen === 9 || chosen === 10 || chosen === 0
+            ? 4.81
+            : 4.45,
+      );
+    }
+  });
+}
+function swing(action: Pose) {
+  move = action;
+  moveStart = performance.now();
+}
+
 function go(name: string, i = 0) {
   msg("");
   if (name === "信箱" && s.d === 1 && !s.read.includes("信1")) {
@@ -115,6 +350,11 @@ function go(name: string, i = 0) {
     ["种子", "农货", "成品"].includes(page())
   )
     stack.pop();
+  if (name === "角色衣橱") {
+    chosen = s.look ?? 0;
+    direction = 0;
+    demo = 0;
+  }
   if (name === "交易") {
     draft = "0";
     free = false;
@@ -192,6 +432,8 @@ async function commit(next: State, act: string, done?: () => void) {
   busy = true;
   const old = s;
   try {
+    if (act === "import" && next.look)
+      await loadRole(next.look).catch(() => {});
     s = await db.save(exists ? s : undefined, next, act, broken);
   } catch (e) {
     fault = (e as Error).message;
@@ -245,6 +487,12 @@ async function commit(next: State, act: string, done?: () => void) {
   )
     stack.push({ page: "溪边长桌", i: 0, y: 0 });
   if (act === "new") stack.push({ page: "一封信", i: 0, y: 0 });
+  farmStart = 0;
+  if (["plant", "water", "irrigate", "basket", "pick"].includes(act)) {
+    farmPose =
+      act === "basket" ? "pick" : act === "irrigate" ? "water" : (act as Pose);
+    farmStart = performance.now();
+  }
   done?.();
   render();
   if (["pick", "basket"].includes(act) && !s.slow)
@@ -387,6 +635,10 @@ function home() {
     '</div><div class="vlinks">' +
     hot("村务", () => go("村务"), "农场") +
     hot("溪边", () => go("溪边漫步"), "提篮") +
+    b(
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3Q12 10 16 3L23 8L20 13L17 11V21H7V11L4 13L1 8Z"/></svg>衣橱',
+      () => go("角色衣橱"),
+    ) +
     (s.plots.length > 6
       ? b(zone + 1 + "区 ↻", () => {
           zone = (zone + 1) % (s.plots.length / 6);
@@ -566,7 +818,13 @@ function farm() {
   );
 }
 function render() {
-  document.title = gift.title;
+  pin(s.look ?? 0);
+  root.classList.toggle("lanTrial", trial && !showcase);
+  document.title = showcase
+    ? "小满溪 · 全角色试玩"
+    : trial
+      ? "小满溪 · 澜音试玩"
+      : gift.title;
   const y = document.querySelector("main")?.scrollTop ?? scroll;
   const body = document.querySelector(".body") as HTMLElement;
   if (body && stack[Number(body.dataset.index)]?.page === body.dataset.page)
@@ -640,6 +898,7 @@ function render() {
           : "") +
       "</section></div>";
   }
+  cancelAnimationFrame(animFrame);
   stopVillage();
   sceneMotion();
   root.innerHTML = html;
@@ -655,9 +914,21 @@ function render() {
   if (top) document.querySelector(".body")!.scrollTop = top.y;
   document.querySelectorAll<HTMLCanvasElement>("canvas").forEach((c) => {
     if (c.id === "valley") {
-      stopVillage = mountVillage(c, s, zone, !!top, (id) => go(id));
+      stopVillage = mountVillage(
+        c,
+        s,
+        zone,
+        !!top,
+        (id) => go(id),
+        farmPose,
+        farmStart,
+      );
       return;
     }
+    if (c.id === "model") return showModel(c);
+    if (c.dataset.skin !== undefined)
+      return thumbnail(c, Number(c.dataset.skin));
+    if (c.closest("#tripmap")) return;
     if (c.dataset.packet !== undefined)
       return packet(c, Number(c.dataset.packet));
     const v = Number(c.dataset.v ?? -1),
@@ -1137,8 +1408,11 @@ function panel(p: string, i: number): string {
       return money(gold) + s.log.map((x) => row(esc(x))).join("");
     case "村务":
       return villagePanel();
+    case "角色衣橱":
+      return wardrobe();
     case "设置":
       return (
+        link("角色衣橱", 0, "角色衣橱", "full") +
         b(classic ? "回到村庄" : "经典农场", toggleView, "full") +
         (AudioEngine ? "" : "<p>当前浏览器不支持 Web Audio，可静音继续。</p>") +
         b(settings.mute ? "开启声音" : "总静音", () => {
@@ -1249,6 +1523,10 @@ root.onchange = async (e) => {
   }
 };
 async function start() {
+  if (trial)
+    root.innerHTML =
+      '<div class="start"><h2>小满溪 · 角色试玩</h2><p>正在准备溪边的茶点…</p></div>';
+
   if (/MicroMessenger/i.test(navigator.userAgent)) {
     root.innerHTML =
       "<p>请在系统浏览器打开</p><textarea readonly>" +
@@ -1261,7 +1539,13 @@ async function start() {
     return;
   }
   try {
-    await db.open();
+    await db.open(
+      showcase
+        ? "xiaoman-cast-preview"
+        : trial
+          ? "xiaoman-lan-preview-v1"
+          : "xiaoman-creek",
+    );
     Object.assign(settings, await db.read("prefs"));
     broken = await db.read("main");
     if (broken !== undefined) {
@@ -1273,6 +1557,37 @@ async function start() {
   } catch (e) {
     fault = "无法读档 · " + (e as Error).message;
     await recovery().catch(() => {});
+  }
+  if (trial && !fault) {
+    if (!exists) {
+      let farm = initial();
+      for (let i = 0; i < 3; i++) farm = applyAction(farm, "sleep", farm.d);
+      farm.look = showcase ? 7 : 1;
+      if (showcase) farm.unlocks = looks.map((_, i) => i);
+      farm.guide = false;
+      try {
+        s = await db.save(undefined, farm, "new");
+        exists = true;
+      } catch {
+        fault = "无法建立试玩存档，请刷新重试";
+      }
+    }
+    if (!fault) {
+      started = true;
+      settings.mute = true;
+    }
+  }
+  if (
+    s.look &&
+    !(await loadRole(s.look).then(
+      () => true,
+      () => false,
+    )) &&
+    trial
+  ) {
+    root.innerHTML =
+      '<div class="start"><p>角色资源加载失败，请刷新重试。</p></div>';
+    return;
   }
   render();
 }
@@ -1295,6 +1610,7 @@ function village(p: string, i: number): string {
         esc(s.farm) +
         "</h3>" +
         tabs([
+          "角色衣橱",
           "溪边漫步",
           "村民",
           "修复册",
@@ -1739,6 +2055,7 @@ let mode = "walk",
   py = 58,
   paused = false;
 function resetTrip() {
+  move = "idle";
   clearTimeout(clock);
   mode = "walk";
   held = false;
@@ -1828,6 +2145,7 @@ function stage() {
   else if (mode === "reel") tripTimer(1350, () => beat(held));
 }
 function cast() {
+  swing("cast");
   progress = risk = turn = 0;
   held = false;
   mode = "wait";
@@ -1844,6 +2162,7 @@ function cast() {
 }
 function beat(pull: boolean) {
   if (mode !== "reel" || paused) return;
+  if (pull) swing("reel");
   if (!pull) risk = Math.max(0, risk - 1);
   else if (pattern[turn] === "冲") risk += 2;
   else progress++;
@@ -1863,6 +2182,7 @@ function beat(pull: boolean) {
 function fight(a: number) {
   const damage = plans[spot - 2][turn];
   if (a === 2 && !lit) return;
+  swing((["strike", "guard", "light"] as const)[a]);
   const hit = a === 2 ? 3 : a === 0 && damage !== 1 ? 2 : 0;
   const loss = a === 1 || (a === 2 && damage === 1) ? 0 : damage;
   lit = a === 2 ? false : (a === 1 && damage > 0) || lit;
@@ -1877,6 +2197,7 @@ function fight(a: number) {
   render();
 }
 function begin(i: number) {
+  swing("idle");
   paused = false;
   held = false;
   px = i < 2 ? 31 : 27;
@@ -1910,6 +2231,7 @@ function wire() {
   const pull = document.getElementById("pull");
   if (pull) {
     const hold = (v: boolean) => {
+      if (v) swing("reel");
       held = v;
       pull.textContent = v ? "收线中 · 松开即放" : "按住收线";
     };
@@ -2100,6 +2422,7 @@ function shore() {
       "鱼漂沉了 · 提竿！",
       () => {
         held = false;
+        swing("reel");
         mode = "reel";
         stage();
       },
@@ -2226,12 +2549,18 @@ function drawTrip(map: HTMLElement) {
     );
     for (let j = 0; j < 17; j++)
       rect(30 + j * 8, (j * 47) % 95, 2, 2, "#ffed87");
-  } else if (map.dataset.view === "river") {
-    c.width = 585;
-    c.height = 360;
-    ctx.scale(3, 3);
+  }
+  function fishingFrame(cast: number, pull: number, pose: Pose, f: number) {
+    ctx.setTransform(3, 0, 0, 3, 0, 0);
+    ctx.clearRect(0, 0, 195, 120);
     ctx.lineCap = "round";
-    const rod = new Path2D("M113 77 Q133 25 145 28");
+    const endX = 145 - 34 * cast - 8 * pull,
+      endY = 28 - 10 * cast - 6 * pull;
+    const rod = new Path2D();
+    const [hx, hy] = holdPoint(s.look ?? 0, pose, f);
+    if (!!s.look) rod.moveTo(105.3 + hx * 0.72, 83 + hy * 0.72);
+    else rod.moveTo(114, 72 - 3 * pull);
+    rod.quadraticCurveTo(133 - 21 * cast, 25 - 8 * pull, endX, endY);
     ctx.strokeStyle = "#442922";
     ctx.lineWidth = 2.4;
     ctx.stroke(rod);
@@ -2241,7 +2570,10 @@ function drawTrip(map: HTMLElement) {
     const y = mode === "bite" ? 55 : 49;
     ctx.strokeStyle = "#fff8df";
     ctx.lineWidth = 0.65;
-    ctx.stroke(new Path2D("M145 28 Q152 38 166 " + y));
+    const thread = new Path2D();
+    thread.moveTo(endX, endY);
+    thread.quadraticCurveTo(152, 38 - 15 * cast, 166, y);
+    ctx.stroke(thread);
     for (const r of [7, 11]) {
       ctx.beginPath();
       ctx.ellipse(166, y + 3, r, r * 0.31, 0, 0, Math.PI * 2);
@@ -2256,12 +2588,48 @@ function drawTrip(map: HTMLElement) {
     ctx.stroke();
     rect(163.7, y - 1, 4.6, 1.8, "#fff4bd");
   }
+  if (map.dataset.view === "river") {
+    c.width = 585;
+    c.height = 360;
+  }
   const person = document.createElement("canvas");
-  person.width = 152;
+  map.classList.toggle("lan", !!s.look);
+  person.width = map.dataset.view === "battle" || !!s.look ? 244 : 152;
   person.height = 180;
   const p = person.getContext("2d")!;
   p.scale(2, 2);
-  paintHero(p, 38, 87, 1, 0);
+  if (person.width === 244) p.translate(23, 0);
+  const river = map.dataset.view === "river",
+    battle = map.dataset.view === "battle";
+  animate((t) => {
+    const f = (performance.now() - moveStart) / 620;
+    const active =
+      f < 1 &&
+      t > 0 &&
+      ((river && ["cast", "reel"].includes(move)) ||
+        (battle && ["strike", "guard", "light"].includes(move)));
+    const pose = active ? move : river ? (held ? "reel" : "fish") : "idle";
+    if (river)
+      fishingFrame(
+        pose === "cast" ? 1 - f : 0,
+        pose === "reel" ? Math.sin((active ? f : (t * 1.6) % 1) * Math.PI) : 0,
+        pose,
+        active ? f : held ? (t * 1.6) % 1 : 0,
+      );
+    p.clearRect(-23, 0, 122, 90);
+    paintHero(
+      p,
+      38,
+      87,
+      s.look ?? 0,
+      river || battle ? 1 : 0,
+      t,
+      pose,
+      active ? f : held ? (t * 1.6) % 1 : 0,
+      1,
+      river,
+    );
+  });
   $("walker").replaceChildren(person);
 }
 

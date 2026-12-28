@@ -1,4 +1,4 @@
-import { paintHero } from "./hero.ts";
+import { paintHero, type Pose } from "./hero.ts";
 import { plant } from "./crops.ts";
 import { ready, type State } from "./game.ts";
 import { weather, season } from "./data.ts";
@@ -59,18 +59,27 @@ function terrain(bridge: boolean) {
 }
 let pos: Point = [45, 85],
   lastFarm = "",
-  face = 1;
+  face = 0;
 export function village(
   c: HTMLCanvasElement,
   s: State,
   zone: number,
   paused: boolean,
   visit: (id: string) => void,
+  farmPose: Pose,
+  farmStart: number,
 ) {
   const g = c.getContext("2d")!,
     grid = terrain(!!s.fixed[0]);
+  const dpi = Math.min(2, window.devicePixelRatio || 1);
+  c.width = Math.round(470 * dpi);
+  c.height = Math.round(835 * dpi);
+  g.scale(dpi, dpi);
   const index = ([x, y]: Point) => Math.round(y) * W + Math.round(x);
-  if (lastFarm !== s.farmId || !grid[index(pos)]) pos = [45, 85];
+  if (lastFarm !== s.farmId || !grid[index(pos)]) {
+    pos = [45, 85];
+    face = 0;
+  }
   lastFarm = s.farmId;
   const calm = s.slow || matchMedia("(prefers-reduced-motion:reduce)").matches;
   let path: Point[] = [],
@@ -78,7 +87,6 @@ export function village(
     raf = 0,
     previous = 0,
     anim = 0,
-    walk = 0,
     dirty = true;
   function route(x: number, y: number, id = "") {
     const start = index(pos),
@@ -169,12 +177,18 @@ export function village(
     g.fillRect(Math.round(x), Math.round(y), w, h);
   };
   function hero() {
+    const f = (performance.now() - farmStart) / 710;
+    const working = !calm && farmStart > 0 && f >= 0 && f < 1 && !path.length;
     paintHero(
       g,
       pos[0] * 5,
       pos[1] * 5,
-      face,
-      path.length && !calm ? Math.sin(walk * 0.85) * 4 : 0,
+      s.look ?? 0,
+      working ? 1 : face,
+      calm ? 0 : anim / 1000,
+      working ? farmPose : path.length && !calm ? "walk" : "idle",
+      working ? f : 0,
+      1.3,
     );
   }
   function draw() {
@@ -246,7 +260,13 @@ export function village(
           x = a - pos[0],
           y = b - pos[1],
           d = Math.hypot(x, y);
-        if (Math.abs(x) > 0.05) face = Math.sign(x);
+        if (d > 0.05) {
+          const [tx, ty] = path[Math.max(0, path.length - 4)];
+          face =
+            (Math.round((Math.atan2(tx - pos[0], ty - pos[1]) * 4) / Math.PI) +
+              8) %
+            8;
+        }
         if (d <= speed) {
           pos = [a, b];
           path.pop();
@@ -256,7 +276,6 @@ export function village(
           speed = 0;
         }
         dirty = true;
-        walk += dt / 60;
       }
       if (
         dirty &&

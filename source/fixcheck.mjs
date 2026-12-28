@@ -21,7 +21,7 @@ try {
           new URL(r.request().url()).pathname.split("/xiaoman-creek/")[1] ||
           "index.html";
         if (
-          !/^(index.html|assets\/index-[a-zA-Z0-9_-]+\.(js|css)|(mobile|village).webp|audio\/(title|spring|rain).mp3)$/.test(
+          !/^(index.html|assets\/index-[a-zA-Z0-9_-]+\.(js|css)|(mobile|village|lan-walk|lan-acts|role-[0-9]+|closet).webp|audio\/(title|spring|rain).mp3)$/.test(
             path,
           )
         )
