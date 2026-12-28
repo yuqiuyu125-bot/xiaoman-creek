@@ -44,7 +44,9 @@ const actionFeet = [
   [1108, 1245],
 ];
 type Sprite = {
-  sheet: HTMLCanvasElement;
+  sheet: HTMLCanvasElement | HTMLImageElement;
+  sx: number;
+  sy: number;
   l: number;
   r: number;
   top: number;
@@ -56,24 +58,24 @@ let stride: Sprite[] = [],
   acts: Sprite[] = [];
 async function atlas(
   webp: string,
-  png: string,
+  color: string,
+  width: number,
   feet: number[][],
   rows: number[],
 ) {
-  const img = await readSprite(webp, png);
-  const sheet = document.createElement("canvas");
-  sheet.width = img.naturalWidth;
-  sheet.height = img.naturalHeight;
-  const ctx = sheet.getContext("2d")!;
-  ctx.drawImage(img, 0, 0);
+  const sheet = await readSprite(webp, color);
+  const sx = sheet.width / width;
+  const sy = sheet.height / rows[rows.length - 1];
 
   return feet.map(([x, y], j) => {
     const col = j % 4,
       row = Math.floor(j / 4);
     return {
       sheet,
-      l: Math.round((col * sheet.width) / 4),
-      r: Math.round(((col + 1) * sheet.width) / 4),
+      sx,
+      sy,
+      l: Math.round((col * width) / 4),
+      r: Math.round(((col + 1) * width) / 4),
       top: rows[row],
       bottom: rows[row + 1],
       x,
@@ -87,13 +89,15 @@ export function prepareLan() {
     loading = Promise.all([
       atlas(
         "./lan-walk.webp",
-        "./lan-walk.png",
+        "./lan-walk-color.jpg",
+        1122,
         walkFeet,
         [0, 278, 554, 834, 1114, 1402],
       ),
       atlas(
         "./lan-acts.webp",
-        "./lan-acts.png",
+        "./lan-acts-color.jpg",
+        1254,
         actionFeet,
         [0, 314, 623, 936, 1254],
       ),
@@ -202,10 +206,10 @@ export function paintLan(
     h = frame.bottom - frame.top;
   c.drawImage(
     frame.sheet,
-    frame.l,
-    frame.top,
-    w,
-    h,
+    frame.l * frame.sx,
+    frame.top * frame.sy,
+    w * frame.sx,
+    h * frame.sy,
     (frame.l - frame.x) * z,
     (frame.top - frame.y) * z,
     w * z,

@@ -1,5 +1,11 @@
-import { loadRole, pin, holdPoint } from "./roles.ts";
-import { readImage, readSprite } from "./image.ts";
+import {
+  loadPortraits,
+  loadRole,
+  paintPortrait,
+  pin,
+  holdPoint,
+} from "./roles.ts";
+import { readImage } from "./image.ts";
 const showcase =
   location.protocol === "file:" ||
   new URLSearchParams(location.search).has("cast");
@@ -248,82 +254,82 @@ function wardrobe() {
     "</div>"
   );
 }
-let thumbs: Promise<HTMLImageElement> | undefined;
 async function thumbnail(c: HTMLCanvasElement, id: number) {
   const g = c.getContext("2d")!;
   if (!id) {
     paintHero(g, 72, 122, 0, 0, 0, "idle", 0, 1.43);
     return;
   }
-  const pending = (thumbs ??= readSprite("./closet.webp", "./closet.png"));
   try {
-    const img = await pending;
-    if (!c.isConnected) return;
-    g.drawImage(
-      img,
-      ((id - 1) % 5) * 128,
-      Math.floor((id - 1) / 5) * 128,
-      128,
-      128,
-      9,
-      0,
-      126,
-      126,
-    );
-  } catch {
-    if (thumbs === pending) thumbs = undefined;
-    if (c.isConnected) paintHero(g, 72, 122, id, 0, 0, "idle", 0, 1.25);
-  }
+    await loadPortraits();
+    if (c.isConnected) paintPortrait(g, 72, 122, id, 1.37);
+  } catch {}
 }
 async function showModel(c: HTMLCanvasElement) {
   const use = document.querySelector<HTMLButtonElement>(".closet .full")!;
   const disabled = use.disabled;
-  use.disabled = true;
-  c.dataset.status = "loading";
+  const id = chosen;
+  const facing = direction;
+  const action = demo > 1;
+  const scale = action
+    ? 3.78
+    : id === 1 || id === 9 || id === 10 || id === 0
+      ? 4.81
+      : 4.45;
+  const list = poses[demo];
   const status = c.parentElement!.querySelector("b")!;
   const label = status.textContent;
-  const timer = setTimeout(() => {
-    if (c.isConnected) status.textContent = "正在加载 · " + looks[chosen].name;
-  }, 200);
-  const loaded = await loadRole(chosen).then(
-    () => true,
-    () => false,
-  );
-  clearTimeout(timer);
-  if (!c.isConnected) return;
-  use.disabled = disabled;
-  status.textContent = loaded ? label : label + " · 简版（点角色重试）";
-  c.dataset.status = loaded ? "ready" : "fallback";
-  const p = c.getContext("2d")!,
-    start = performance.now() / 1000;
-  const list = poses[demo];
-  {
-    c.width = 460;
-    c.height = 466;
+  c.width = 460;
+  c.height = 466;
+  const p = c.getContext("2d")!;
+  if (id) {
+    use.disabled = true;
+    c.dataset.status = "loading";
+    c.dataset.motion = "loading";
+    const portrait = await loadPortraits().then(
+      () => true,
+      () => false,
+    );
+    if (!c.isConnected) return;
+    if (portrait) {
+      paintPortrait(p, 230, 426, id, scale);
+      use.disabled = disabled;
+      c.dataset.status = "ready";
+    }
+    const loaded = await loadRole(id).then(
+      () => true,
+      () => false,
+    );
+    if (!c.isConnected) return;
+    if (!loaded) {
+      c.dataset.motion = "unavailable";
+      if (!portrait) c.dataset.status = "failed";
+      status.textContent =
+        label + (portrait ? " · 动作可重试" : " · 点角色重试");
+      return;
+    }
   }
+  use.disabled = disabled;
+  c.dataset.status = "ready";
+  c.dataset.motion = "ready";
+  const start = performance.now() / 1000;
   animate((t) => {
     const f = t ? Math.max(0, t - start) / 1.12 : 0.48;
     const pose = list[Math.floor(f) % list.length];
     p.clearRect(0, 0, c.width, c.height);
     {
-      const action = demo > 1,
-        mirror = direction > 4 ? -1 : 1;
-      const offset =
-        chosen !== 1 ? 0 : action ? -12 : direction === 0 ? 22 : 32;
+      const mirror = facing > 4 ? -1 : 1;
+      const offset = id !== 1 ? 0 : action ? -12 : facing === 0 ? 22 : 32;
       paintHero(
         p,
         230 + mirror * offset,
         426,
-        chosen,
-        direction,
+        id,
+        facing,
         t,
         pose,
         f % 1,
-        action
-          ? 3.78
-          : chosen === 1 || chosen === 9 || chosen === 10 || chosen === 0
-            ? 4.81
-            : 4.45,
+        scale,
       );
     }
   });
@@ -427,8 +433,6 @@ async function commit(next: State, act: string, done?: () => void) {
   busy = true;
   const old = s;
   try {
-    if (act === "import" && next.look)
-      await loadRole(next.look).catch(() => {});
     s = await db.save(exists ? s : undefined, next, act, broken);
   } catch (e) {
     fault = (e as Error).message;
@@ -814,6 +818,11 @@ function farm() {
 }
 function render() {
   pin(s.look ?? 0);
+  if (started) {
+    const portraits = loadPortraits().catch(() => {});
+    const look = s.look;
+    if (look) void portraits.then(() => loadRole(look)).catch(() => {});
+  }
   root.classList.toggle("lanTrial", trial && !showcase);
   document.title = showcase
     ? "小满溪 · 全角色试玩"
@@ -1586,17 +1595,7 @@ async function start() {
       settings.mute = true;
     }
   }
-  if (s.look) {
-    const costumeReady = loadRole(s.look).then(
-      () => true,
-      () => false,
-    );
-    if (trial && !(await costumeReady)) {
-      root.innerHTML =
-        '<div class="start"><p>角色资源加载失败，请刷新重试。</p></div>';
-      return;
-    }
-  }
+  if (!trial && s.look) void loadPortraits().catch(() => {});
   render();
 }
 start();
@@ -2640,13 +2639,16 @@ function drawTrip(map: HTMLElement) {
   };
   animate(drawPerson);
   $("walker").replaceChildren(person);
-  if (s.look && reduceMotion())
-    void loadRole(s.look).then(
-      () => {
-        if (person.isConnected) drawPerson(0);
-      },
-      () => {},
-    );
+  const look = s.look;
+  if (look && reduceMotion()) {
+    const redraw = () => {
+      if (person.isConnected) drawPerson(0);
+    };
+    void loadPortraits()
+      .then(redraw, () => {})
+      .then(() => loadRole(look))
+      .then(redraw, () => {});
+  }
 }
 
 function creekNote(c: ReturnType<typeof journal>) {

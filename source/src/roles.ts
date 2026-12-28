@@ -1,10 +1,50 @@
 import { frameData } from "./frameData.ts";
 import type { Pose } from "./hero.ts";
 import { prepareLan, paintLan, handForFishing } from "./lan.ts";
-import { readSprite } from "./image.ts";
+import { readColorAtlas, readImage, readSprite } from "./image.ts";
 
-const atlases = new Map<number, HTMLImageElement>();
+const atlases = new Map<number, HTMLImageElement | HTMLCanvasElement>();
 const pending = new Map<number, Promise<void>>();
+let portraits: HTMLImageElement | HTMLCanvasElement | undefined;
+let portraitRequest: Promise<void> | undefined;
+
+export function loadPortraits() {
+  if (portraits) return Promise.resolve();
+  return (portraitRequest ??= readColorAtlas("./closet-portraits.jpg")
+    .catch(() => readImage("./closet.webp"))
+    .then((image) => {
+      portraits = image;
+    })
+    .finally(() => {
+      portraitRequest = undefined;
+    }));
+}
+
+export function paintPortrait(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  id: number,
+  size: number,
+) {
+  if (!id || !portraits) return false;
+  const cell = portraits.width / 5;
+  const span = (cell === 216 ? 216 / 186 : 128 / 121) * 82 * size;
+  const base = cell === 216 ? 204 / 216 : 125 / 128;
+  c.drawImage(
+    portraits,
+    ((id - 1) % 5) * cell,
+    Math.floor((id - 1) / 5) * cell,
+    cell,
+    cell,
+    x - span / 2,
+    y - span * base,
+    span,
+    span,
+  );
+  return true;
+}
+
 let pinned = 0;
 export function pin(id: number) {
   pinned = id;
@@ -14,7 +54,7 @@ export function loadRole(id: number): Promise<void> {
   if (id === 1) return prepareLan();
   let req = pending.get(id);
   if (!req) {
-    req = readSprite("./role-" + id + ".webp", "./role-" + id + ".png")
+    req = readSprite("./role-" + id + ".webp", "./role-" + id + "-color.jpg")
       .then((img) => {
         atlases.set(id, img);
         while (atlases.size > 3) {
@@ -89,6 +129,10 @@ export function paintRole(
   const d = Math.min(dir, 8 - dir);
   const j = select(d, t, pose, f);
   const [l, top, r, bt, footX, footY, height] = frameData[id][j];
+  const originalWidth = id === 2 || id === 3 ? 1247 : id === 5 ? 1246 : 1254;
+  const originalHeight = id === 2 || id === 3 ? 1261 : id === 5 ? 1262 : 1254;
+  const sx = img.width / originalWidth;
+  const sy = img.height / originalHeight;
   const h = j === 15 ? 72 : 82;
   const z = Math.min(h / height, 97 / (r - l));
   const pulse = Math.sin(Math.PI * f);
@@ -113,10 +157,10 @@ export function paintRole(
   c.translate(shift, up);
   c.drawImage(
     img,
-    l,
-    top,
-    r - l,
-    bt - top,
+    l * sx,
+    top * sy,
+    (r - l) * sx,
+    (bt - top) * sy,
     (l - footX) * z,
     (top - footY) * z,
     (r - l) * z,

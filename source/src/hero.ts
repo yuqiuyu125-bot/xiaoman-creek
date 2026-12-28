@@ -1,4 +1,4 @@
-import { paintRole } from "./roles.ts";
+import { paintPortrait, paintRole } from "./roles.ts";
 export type Pose =
   | "idle"
   | "walk"
@@ -24,8 +24,11 @@ export function paintHero(
   scale = 1,
   externalRod = false,
 ) {
-  if (id && paintRole(c, x, y, id, dir, t, pose, phase, scale, externalRod))
+  if (id) {
+    if (!paintRole(c, x, y, id, dir, t, pose, phase, scale, externalRod))
+      paintPortrait(c, x, y, id, scale);
     return;
+  }
   const side = Math.min(dir, 8 - dir),
     back = side >= 3,
     profile = side === 2,

@@ -22,12 +22,12 @@ try {
           new URL(r.request().url()).pathname.split("/xiaoman-creek/")[1] ||
           "index.html";
         if (
-          !/^(index.html|assets\/index-[a-zA-Z0-9_-]+\.(js|css)|(mobile|village|lan-walk|lan-acts|role-[0-9]+|closet).webp|audio\/(title|spring|rain).mp3)$/.test(
+          !/^(index.html|assets\/index-[a-zA-Z0-9_-]+\.(js|css)|(mobile|village|lan-walk|lan-acts|role-[0-9]+|closet)\.webp|(closet-portraits|(lan-walk|lan-acts|role-[0-9]+)-color)\.jpg|audio\/(title|spring|rain).mp3)$/.test(
             path,
           )
         )
           return r.abort();
-        if (path === "role-9.webp" && pendingCostume) await pendingCostume;
+        if (path === "role-9-color.jpg" && pendingCostume) await pendingCostume;
         return r.fulfill({ path: "dist/" + path });
       });
       await p.goto("https://village.test/xiaoman-creek/");
@@ -70,11 +70,11 @@ pendingCostume = new Promise((resolve) => { finishCostume = resolve; });
 await p.reload({waitUntil:"domcontentloaded"});
 try {
   await tap("静音进入", "衣橱");
-  await p.locator('#model[data-status="loading"]').waitFor();
+  await p.locator('#model[data-status="ready"][data-motion="loading"]').waitFor();
 } finally {
   finishCostume();
 }
-await p.locator('#model[data-status="ready"]').waitFor();
+await p.locator('#model[data-motion="ready"]').waitFor();
 assert.equal(await p.locator("#model").getAttribute("data-look"),"9")
 await tap(/浪花茶馆/,/换上/,/山野来客/,/换上/)
 assert.match(await p.locator(".balance").innerText(),/20/)

@@ -1,5 +1,5 @@
 import { paintHero, type Pose } from "./hero.ts";
-import { loadRole } from "./roles.ts";
+import { loadPortraits, loadRole } from "./roles.ts";
 import { plant } from "./crops.ts";
 import { ready, type State } from "./game.ts";
 import { weather, season } from "./data.ts";
@@ -304,13 +304,16 @@ export function village(
   }
   c.parentElement!.dataset.season = String(season(s.d));
   draw();
-  if (s.look && (calm || paused))
-    void loadRole(s.look).then(
-      () => {
-        if (c.isConnected) draw();
-      },
-      () => {},
-    );
+  const look = s.look;
+  if (look && (calm || paused)) {
+    const redraw = () => {
+      if (c.isConnected) draw();
+    };
+    void loadPortraits()
+      .then(redraw, () => {})
+      .then(() => loadRole(look))
+      .then(redraw, () => {});
+  }
   if (!paused) {
     window.addEventListener("keydown", key);
     raf = requestAnimationFrame(frame);

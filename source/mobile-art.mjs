@@ -17,18 +17,22 @@ for (const [engine, device] of [
     page.setDefaultTimeout(15000);
     const errors = [];
     const loaded = new Set();
-    let failPng = true;
+    let holdMotion;
+    const delayedMotion = new Promise((resolve) => {
+      holdMotion = resolve;
+    });
+    let failMotion = true;
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("response", (response) => {
       if (response.ok()) loaded.add(new URL(response.url()).pathname);
     });
     await page.route(game.origin + "/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
-      if (
-        path.endsWith(".webp") ||
-        path.includes("/audio/") ||
-        (failPng && path.endsWith("/role-7.png"))
-      ) {
+      if (path.endsWith(".webp") || path.includes("/audio/")) {
+        return route.abort();
+      }
+      if (failMotion && path.endsWith("/role-7-color.jpg")) {
+        await delayedMotion;
         return route.abort();
       }
       if (live) return route.continue();
@@ -70,20 +74,29 @@ for (const [engine, device] of [
       await page.locator('canvas[data-skin="7"]').elementHandle(),
     );
     await tap(/浪花茶馆/);
-    await page.locator('#model[data-look="1"][data-status="ready"]').waitFor();
+    await page.locator('#model[data-look="1"][data-motion="ready"]').waitFor();
     assert(await model.evaluate(drawCheck));
 
     await tap(/稻田精灵/);
     await page
-      .locator('#model[data-look="7"][data-status="fallback"]')
+      .locator(
+        '#model[data-look="7"][data-status="ready"][data-motion="loading"]',
+      )
       .waitFor();
     assert(await model.evaluate(drawCheck));
+    const portrait = await model.evaluate((canvas) => canvas.toDataURL());
     assert(
       await page.getByRole("button", { name: /换上.*稻田精灵/ }).isEnabled(),
     );
-    failPng = false;
+    holdMotion();
+    await page.locator('#model[data-motion="unavailable"]').waitFor();
+    assert.equal(
+      await model.evaluate((canvas) => canvas.toDataURL()),
+      portrait,
+    );
+    failMotion = false;
     await page.locator(".rack button").filter({ hasText: "稻田精灵" }).tap();
-    await page.locator('#model[data-look="7"][data-status="ready"]').waitFor();
+    await page.locator('#model[data-look="7"][data-motion="ready"]').waitFor();
     await tap(/换上.*稻田精灵/);
     await page.locator('#model[data-look="7"][data-status="ready"]').waitFor();
     assert.match(
@@ -93,10 +106,10 @@ for (const [engine, device] of [
 
     for (const file of [
       "mobile.jpg",
-      "closet.png",
-      "lan-acts.png",
-      "lan-walk.png",
-      "role-7.png",
+      "closet-portraits.jpg",
+      "lan-acts-color.jpg",
+      "lan-walk-color.jpg",
+      "role-7-color.jpg",
     ]) {
       assert(
         loaded.has(game.pathname + file),
