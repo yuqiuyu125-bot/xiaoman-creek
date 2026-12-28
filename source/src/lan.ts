@@ -1,4 +1,5 @@
 import type { Pose } from "./hero.ts";
+import { readSprite } from "./image.ts";
 
 // Each frame is anchored to the ground under the torso, not the centre of the tail.
 // Coordinates are in pixels on the original four-column texture atlases.
@@ -53,10 +54,13 @@ type Sprite = {
 };
 let stride: Sprite[] = [],
   acts: Sprite[] = [];
-async function atlas(url: string, feet: number[][], rows: number[]) {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
+async function atlas(
+  webp: string,
+  png: string,
+  feet: number[][],
+  rows: number[],
+) {
+  const img = await readSprite(webp, png);
   const sheet = document.createElement("canvas");
   sheet.width = img.naturalWidth;
   sheet.height = img.naturalHeight;
@@ -81,8 +85,18 @@ let loading: Promise<void> | undefined;
 export function prepareLan() {
   if (!loading)
     loading = Promise.all([
-      atlas("./lan-walk.webp", walkFeet, [0, 278, 554, 834, 1114, 1402]),
-      atlas("./lan-acts.webp", actionFeet, [0, 314, 623, 936, 1254]),
+      atlas(
+        "./lan-walk.webp",
+        "./lan-walk.png",
+        walkFeet,
+        [0, 278, 554, 834, 1114, 1402],
+      ),
+      atlas(
+        "./lan-acts.webp",
+        "./lan-acts.png",
+        actionFeet,
+        [0, 314, 623, 936, 1254],
+      ),
     ])
       .then(([a, b]) => {
         stride = a;

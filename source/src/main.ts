@@ -1,4 +1,5 @@
 import { loadRole, pin, holdPoint } from "./roles.ts";
+import { readImage, readSprite } from "./image.ts";
 const showcase =
   location.protocol === "file:" ||
   new URLSearchParams(location.search).has("cast");
@@ -247,19 +248,17 @@ function wardrobe() {
     "</div>"
   );
 }
-let thumbs: HTMLImageElement | undefined;
-function thumbnail(c: HTMLCanvasElement, id: number) {
+let thumbs: Promise<HTMLImageElement> | undefined;
+async function thumbnail(c: HTMLCanvasElement, id: number) {
   const g = c.getContext("2d")!;
   if (!id) {
     paintHero(g, 72, 122, 0, 0, 0, "idle", 0, 1.43);
     return;
   }
-  if (!thumbs) {
-    thumbs = new Image();
-    thumbs.src = "./closet.webp";
-  }
-  const img = thumbs;
-  const drawThumb = () =>
+  const pending = (thumbs ??= readSprite("./closet.webp", "./closet.png"));
+  try {
+    const img = await pending;
+    if (!c.isConnected) return;
     g.drawImage(
       img,
       ((id - 1) % 5) * 128,
@@ -271,8 +270,10 @@ function thumbnail(c: HTMLCanvasElement, id: number) {
       126,
       126,
     );
-  if (img.complete && img.naturalWidth) drawThumb();
-  else img.addEventListener("load", drawThumb, { once: true });
+  } catch {
+    if (thumbs === pending) thumbs = undefined;
+    if (c.isConnected) paintHero(g, 72, 122, id, 0, 0, "idle", 0, 1.25);
+  }
 }
 async function showModel(c: HTMLCanvasElement) {
   const use = document.querySelector<HTMLButtonElement>(".closet .full")!;
@@ -284,21 +285,15 @@ async function showModel(c: HTMLCanvasElement) {
   const timer = setTimeout(() => {
     if (c.isConnected) status.textContent = "正在加载 · " + looks[chosen].name;
   }, 200);
-  try {
-    await loadRole(chosen);
-  } catch {
-    clearTimeout(timer);
-    if (c.isConnected) {
-      status.textContent = "加载失败，点角色重试";
-      c.dataset.status = "failed";
-    }
-    return;
-  }
+  const loaded = await loadRole(chosen).then(
+    () => true,
+    () => false,
+  );
   clearTimeout(timer);
   if (!c.isConnected) return;
-  status.textContent = label;
   use.disabled = disabled;
-  c.dataset.status = "ready";
+  status.textContent = loaded ? label : label + " · 简版（点角色重试）";
+  c.dataset.status = loaded ? "ready" : "fallback";
   const p = c.getContext("2d")!,
     start = performance.now() / 1000;
   const list = poses[demo];
@@ -1522,6 +1517,19 @@ root.onchange = async (e) => {
     }
   }
 };
+function watchBackground() {
+  const mobile = matchMedia("(max-width:760px),(pointer:coarse)");
+  const checked = new Set<string>();
+  const check = () => {
+    const file = mobile.matches ? "mobile" : "village";
+    if (checked.has(file)) return;
+    checked.add(file);
+    const src = mobile.matches ? "./mobile.webp" : "./village.webp";
+    void readImage(src).catch(() => root.classList.add(file + "-fallback"));
+  };
+  window.addEventListener("resize", check);
+  check();
+}
 async function start() {
   if (trial)
     root.innerHTML =
@@ -1538,6 +1546,7 @@ async function start() {
         .catch(() => msg("请长按复制"));
     return;
   }
+  watchBackground();
   try {
     await db.open(
       showcase
@@ -1577,17 +1586,16 @@ async function start() {
       settings.mute = true;
     }
   }
-  if (
-    s.look &&
-    !(await loadRole(s.look).then(
+  if (s.look) {
+    const costumeReady = loadRole(s.look).then(
       () => true,
       () => false,
-    )) &&
-    trial
-  ) {
-    root.innerHTML =
-      '<div class="start"><p>角色资源加载失败，请刷新重试。</p></div>';
-    return;
+    );
+    if (trial && !(await costumeReady)) {
+      root.innerHTML =
+        '<div class="start"><p>角色资源加载失败，请刷新重试。</p></div>';
+      return;
+    }
   }
   render();
 }
@@ -2601,7 +2609,7 @@ function drawTrip(map: HTMLElement) {
   if (person.width === 244) p.translate(23, 0);
   const river = map.dataset.view === "river",
     battle = map.dataset.view === "battle";
-  animate((t) => {
+  const drawPerson = (t: number) => {
     const f = (performance.now() - moveStart) / 620;
     const active =
       f < 1 &&
@@ -2629,8 +2637,16 @@ function drawTrip(map: HTMLElement) {
       1,
       river,
     );
-  });
+  };
+  animate(drawPerson);
   $("walker").replaceChildren(person);
+  if (s.look && reduceMotion())
+    void loadRole(s.look).then(
+      () => {
+        if (person.isConnected) drawPerson(0);
+      },
+      () => {},
+    );
 }
 
 function creekNote(c: ReturnType<typeof journal>) {

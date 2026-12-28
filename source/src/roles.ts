@@ -1,6 +1,7 @@
 import { frameData } from "./frameData.ts";
 import type { Pose } from "./hero.ts";
 import { prepareLan, paintLan, handForFishing } from "./lan.ts";
+import { readSprite } from "./image.ts";
 
 const atlases = new Map<number, HTMLImageElement>();
 const pending = new Map<number, Promise<void>>();
@@ -13,11 +14,8 @@ export function loadRole(id: number): Promise<void> {
   if (id === 1) return prepareLan();
   let req = pending.get(id);
   if (!req) {
-    const img = new Image();
-    img.src = "./role-" + id + ".webp";
-    req = img
-      .decode()
-      .then(() => {
+    req = readSprite("./role-" + id + ".webp", "./role-" + id + ".png")
+      .then((img) => {
         atlases.set(id, img);
         while (atlases.size > 3) {
           const oldest = [...atlases.keys()].find((k) => k !== pinned)!;

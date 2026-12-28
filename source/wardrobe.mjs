@@ -16,7 +16,8 @@ try {
         errors.push(e.message);
         console.log(e.message);
       });
-      await p.route("**/*", (r) => {
+      let pendingCostume;
+      await p.route("**/*", async (r) => {
         const path =
           new URL(r.request().url()).pathname.split("/xiaoman-creek/")[1] ||
           "index.html";
@@ -26,6 +27,7 @@ try {
           )
         )
           return r.abort();
+        if (path === "role-9.webp" && pendingCostume) await pendingCostume;
         return r.fulfill({ path: "dist/" + path });
       });
       await p.goto("https://village.test/xiaoman-creek/");
@@ -63,7 +65,16 @@ await tap("衣橱",/山野来客/,/解锁并换上/,"取消")
 assert.match(await p.locator(".balance").innerText(),/60/)
 await tap(/解锁并换上/,"确认")
 assert.match(await p.locator(".balance").innerText(),/20/)
-await p.reload();await tap("静音进入","衣橱")
+let finishCostume;
+pendingCostume = new Promise((resolve) => { finishCostume = resolve; });
+await p.reload({waitUntil:"domcontentloaded"});
+try {
+  await tap("静音进入", "衣橱");
+  await p.locator('#model[data-status="loading"]').waitFor();
+} finally {
+  finishCostume();
+}
+await p.locator('#model[data-status="ready"]').waitFor();
 assert.equal(await p.locator("#model").getAttribute("data-look"),"9")
 await tap(/浪花茶馆/,/换上/,/山野来客/,/换上/)
 assert.match(await p.locator(".balance").innerText(),/20/)
